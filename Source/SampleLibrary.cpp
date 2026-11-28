@@ -29,7 +29,13 @@ const PianoSource& SampleLibrary::source (int piano)
           "|https://ia601908.us.archive.org/0/items/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/AccurateSalamanderGrandPianoV6.2_48khz24bit.zip",
           "ARCHIVE.ORG / ACCURATE-SALAMANDER", "Yamaha C5 Accurate-Salamander", "57908cac90aa3082a5e1b6e16648cb10", 1658825437, "*.wav", 600,
           "Salamander Grand Piano di Alexander Holm (Yamaha C5), remaster Accurate-Salamander V6.2 di Chisato Yamauchi, "
-          "48 kHz 24 bit, 16 dinamiche. Licenza Creative Commons Attribuzione 3.0." },
+          "48 kHz 24 bit, 16 dinamiche. Licenza Creative Commons Attribuzione 3.0. "
+          "Se archive.org non risponde, si installa il Salamander originale da GitHub." },
+        { "YAMAHA C5 SALAMANDER", "Yamaha C5, Salamander Grand Piano originale",
+          "https://github.com/sfzinstruments/SalamanderGrandPiano/archive/3382bf9496bba2486f5ab0de55a264d1dfc38404.zip",
+          "GITHUB / SFZINSTRUMENTS", "Yamaha C5 Salamander", "", 749000000, "*.flac", 600,
+          "Salamander Grand Piano V3 di Alexander Holm (Yamaha C5), 48 kHz 24 bit, 16 dinamiche, file SFZ di sfzinstruments. "
+          "Licenza Creative Commons Attribuzione 3.0." },
     };
     return list[juce::jlimit (0, numPianos - 1, piano)];
 }
@@ -62,6 +68,7 @@ juce::File SampleLibrary::findPianoSfz (int piano, const juce::File& folder)
         const auto f = e.getFile();
         const auto path = f.getRelativePathFrom (folder).toLowerCase().replaceCharacter ('\\', '/');
         int score = 0;
+        if (f.getParentDirectory().getFileName().equalsIgnoreCase ("Data")) score -= 100;   // pezzi inclusi da altri file
         if (path.contains ("sfz_live")) score += 40;
         else if (path.contains ("sfz_daw")) score += 20;
         else if (path.contains ("minimum")) score -= 10;
@@ -93,6 +100,12 @@ bool SampleLibrary::looksComplete (int piano, const juce::File& sfz)
         if (++n >= src.minSamples) return true;
     }
     return false;
+}
+
+juce::File SampleLibrary::installedC5()
+{
+    if (auto f = installed (salamander); f.existsAsFile()) return f;
+    return installed (salamanderV3);
 }
 
 juce::File SampleLibrary::installed (int piano)
@@ -195,9 +208,15 @@ void SampleLibrary::fail (const juce::String& e)
     post ([this] { if (onProgress) onProgress(); });
 }
 
+juce::String SampleLibrary::fallbackText() const { const juce::ScopedLock sl (lock); return fallbackNote; }
+
 void SampleLibrary::startInstall (int piano)
 {
     if (isThreadRunning()) return;
+    {
+        const juce::ScopedLock sl (lock);
+        fallbackNote = {};
+    }
     pianoValue.store (juce::jlimit (0, numPianos - 1, piano));
     {
         const juce::ScopedLock sl (lock);
@@ -256,6 +275,18 @@ void SampleLibrary::run()
         if (in != nullptr && (status == 0 || status == 200 || status == 206 || status == 416)) break;
         if (in != nullptr) lastProblem = "SERVER ANSWERED " + juce::String (status);
         in.reset();
+    }
+    if (in == nullptr && piano == salamander && testZip.isEmpty() && ! threadShouldExit())
+    {
+        // archive.org non dà l'Accurate-Salamander: stesse registrazioni del Yamaha C5, versione originale da GitHub
+        {
+            const juce::ScopedLock sl (lock);
+            fallbackNote = "ACCURATE-SALAMANDER " + lastProblem + " - INSTALLING ORIGINAL SALAMANDER FROM GITHUB";
+        }
+        pianoValue.store (salamanderV3);
+        part.deleteFile();
+        run();
+        return;
     }
     if (in == nullptr) { fail (lastProblem); return; }
     if (have > 0 && status == 200) { part.deleteFile(); have = 0; }          // il server ricomincia da capo

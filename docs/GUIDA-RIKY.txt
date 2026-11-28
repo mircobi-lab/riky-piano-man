@@ -39,6 +39,8 @@ Oltre al Maestro (uno Yamaha CF-3 da concerto) si puo' installare un Yamaha C5, 
 E' l'Accurate-Salamander: registrazioni di Alexander Holm, rimesse a posto nota per nota da Chisato Yamauchi.
 Premi Installa: la finestra chiede quale pianoforte. Scegli Yamaha C5, poi Scarica.
 Sono circa 1,7 gigabyte: con una connessione normale ci vogliono da 5 a 20 minuti. Servono circa 4 gigabyte liberi sul disco.
+La versione Accurate sta su archive.org. Se archive.org non la da', il programma lo dice e installa da solo il Salamander originale da GitHub:
+stesse registrazioni del C5, senza le correzioni nota per nota, circa 750 megabyte. Piu' avanti, nel campo Comando, installa accurate riprova la versione migliore.
 Alla fine il file viene controllato (impronta MD5) e poi installato: il lettore di schermo dice "Download finito, controllo del file", poi "Installazione dei file".
 Se il download si interrompe, o se premi di nuovo Installa durante il download, si ferma: la volta dopo Installa riprende da dove era arrivato.
 Per passare da un pianoforte all'altro: nel campo Comando scrivi carica c5 oppure carica maestro.
@@ -78,7 +80,7 @@ trasponi 2: trasposizione in semitoni. trasponi 0 la toglie.
 accorda 10: accordatura fine in centesimi.
 diapason 432 oppure diapason 440.
 panic: spegne tutte le note.
-installa: scarica un pianoforte (la finestra chiede quale). installa c5: il Yamaha C5. installa maestro: il Maestro.
+installa: scarica un pianoforte (la finestra chiede quale). installa c5: il Yamaha C5. installa accurate: riprova la versione Accurate del C5. installa maestro: il Maestro.
 carica c5, carica maestro: passa all'altro pianoforte, se e' installato.
 audio: apre la finestra Audio e MIDI (scheda audio, ingressi MIDI).
 guida: apre questa guida.
@@ -245,7 +247,7 @@ CREDITI
 Campioni: Maestro Concert Grand, Mats Helgesson 2003. Set gratuito, non si puo' vendere.
 Conversione SFZ: kinwie, sfzinstruments su GitHub.
 Motore: sfizz. Codifica MP3: LAME.
-Yamaha C5: Salamander Grand Piano di Alexander Holm, remaster Accurate-Salamander V6.2 di Chisato Yamauchi. Licenza Creative Commons Attribuzione 3.0.
+Yamaha C5: Salamander Grand Piano di Alexander Holm, remaster Accurate-Salamander V6.2 di Chisato Yamauchi (oppure la versione originale V3 di sfzinstruments). Licenza Creative Commons Attribuzione 3.0.
 Preset Character Pianos: imitazioni del colore delle Performance di Yamaha Montage, fatte partendo dal Maestro. Nessun campione Yamaha.
 Suoni del secondo strato: scritti per Riky Piano Man con gli oscillatori di sfizz.
 Grafica e progetto: MBStudio91.

@@ -6,7 +6,7 @@ Pianoforte a coda personalizzato per Riky Mercenati, in formato VST3, AU (Mac) e
 
 Il suono è il **Maestro Concert Grand** di Mats Helgesson: uno Yamaha CF-3 dei primi anni '90 campionato nota per nota nel 2003 con una coppia di Neumann KM84 in X/Y, 5 strati di velocity, campioni di rilascio dei tasti e rumori dei pedali. La versione SFZ è di kinwie e sta nel repository [sfzinstruments/MatsHelgesson.MaestroConcertGrandPiano](https://github.com/sfzinstruments/MatsHelgesson.MaestroConcertGrandPiano). Il file SFZ viene suonato così com'è dal motore [sfizz](https://github.com/sfztools/sfizz) 1.2.3, che legge i campioni dal disco.
 
-Il secondo pianoforte è un **Yamaha C5**, mezzacoda di 2 metri: l'[Accurate-Salamander Grand Piano V6.2](https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/), remaster di Chisato Yamauchi del Salamander Grand Piano di Alexander Holm. Ogni tasto è stato riaccordato e ha il suo livello, le 16 dinamiche hanno un volume continuo, i rumori estranei sono stati tolti; 48 kHz, 24 bit, licenza CC BY 3.0. Si installa dal pulsante INSTALL: circa 1,7 GB da [archive.org](https://archive.org/details/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander), controllati con l'impronta MD5 (`57908cac90aa3082a5e1b6e16648cb10`). Il download riprende da dove si era fermato e prima controlla lo spazio libero. Il plugin usa il gruppo `sfz_live` (latenza zero, mezzo pedale, risonanza del pedale).
+Il secondo pianoforte è un **Yamaha C5**, mezzacoda di 2 metri: l'[Accurate-Salamander Grand Piano V6.2](https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/), remaster di Chisato Yamauchi del Salamander Grand Piano di Alexander Holm. Ogni tasto è stato riaccordato e ha il suo livello, le 16 dinamiche hanno un volume continuo, i rumori estranei sono stati tolti; 48 kHz, 24 bit, licenza CC BY 3.0. Si installa dal pulsante INSTALL: circa 1,7 GB da [archive.org](https://archive.org/details/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander), controllati con l'impronta MD5 (`57908cac90aa3082a5e1b6e16648cb10`). Il download riprende da dove si era fermato e prima controlla lo spazio libero. Il plugin usa il gruppo `sfz_live` (latenza zero, mezzo pedale, risonanza del pedale). Se archive.org non serve l'archivio (il 28 novembre 2026 rispondeva 404 da tutti i suoi server), il plugin installa da solo il [Salamander Grand Piano V3](https://github.com/sfzinstruments/SalamanderGrandPiano) originale da GitHub, alla versione fissata `3382bf9` (circa 750 MB di FLAC), e lo dice; `installa accurate` nel campo Comando riprova più avanti.
 
 ## Scaricare
 
@@ -28,7 +28,7 @@ I campioni non sono dentro il plugin. Al primo avvio il display dice PIANO NOT I
 - Mac: `~/Music/Riky Piano Man/Maestro Concert Grand`
 - Windows: `Musica\Riky Piano Man\Maestro Concert Grand`
 
-Il Yamaha C5 va nella cartella accanto, `Yamaha C5 Accurate-Salamander`. INSTALL chiede quale dei due scaricare; un pianoforte già installato si carica subito. Nel campo Comando: `installa c5`, `carica c5`, `carica maestro`.
+Il Yamaha C5 va nella cartella accanto, `Yamaha C5 Accurate-Salamander` (o `Yamaha C5 Salamander` per la versione originale). INSTALL chiede quale dei due scaricare; un pianoforte già installato si carica subito. Nel campo Comando: `installa c5`, `carica c5`, `carica maestro`.
 
 I file restano identici agli originali, compreso `mcgreadme.txt` con le note dell'autore. Se i campioni sono già in un'altra cartella basta premere **FOLDER** e scegliere `Maestro Concert Grand.sfz`, oppure trascinare il file o la cartella sul pannello. La scelta vale per tutte le istanze e per l'app.
 
@@ -124,7 +124,7 @@ Un clic sul display apre il menu: cartella dei campioni, readme dell'autore, ric
 - Codice di Riky Piano Man: AGPL v3 (vedi `LICENSE.md`), derivato da MBStudio91 Campione.
 - sfizz: licenza BSD a 2 clausole, © sfizz contributors. Con una correzione (`cmake/patch-sfizz.cmake`) per il render fuori tempo reale: sfizz 1.2.3 non aspettava i file ancora in coda e ogni tanto la prima parte di una nota esportata restava muta (5 caricamenti su 108 nella prova, nessuno su 108 dopo la correzione).
 - LAME 3.100: licenza LGPL 2, © The LAME Project (codifica MP3).
-- Yamaha C5: Salamander Grand Piano di Alexander Holm, remaster Accurate-Salamander V6.2 di Chisato Yamauchi, licenza [Creative Commons Attribuzione 3.0](http://creativecommons.org/licenses/by/3.0/). Il plugin non lo contiene: lo scarica invariato da archive.org.
+- Yamaha C5: Salamander Grand Piano di Alexander Holm, remaster Accurate-Salamander V6.2 di Chisato Yamauchi; versione originale V3 in SFZ di sfzinstruments. Licenza [Creative Commons Attribuzione 3.0](http://creativecommons.org/licenses/by/3.0/). Il plugin non lo contiene: lo scarica invariato da archive.org o da GitHub.
 - Demo "Riky's Theme": brano originale scritto per Riky Piano Man, stessa licenza del progetto.
 - Suoni del secondo strato: strumenti SFZ originali scritti per Riky Piano Man (oscillatori di sfizz), stessa licenza del progetto.
 - Preset Character Pianos: imitazioni del colore, nessun campione Yamaha. Yamaha, Montage e MODX sono marchi di Yamaha Corporation; i nomi delle Performance servono solo a dire quale suono si imita.

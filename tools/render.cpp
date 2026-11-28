@@ -269,11 +269,13 @@ int main (int argc, char** argv)
             juce::Thread::sleep (200);
         const bool ok = lib.state() == SampleLibrary::State::done;
         const auto sfz = SampleLibrary::installed (pn);
-        std::printf ("installazione %s: %s %s\nfile scelto: %s\n", SampleLibrary::source (pn).name, ok ? "OK" : "FALLITA",
-                     lib.errorText().toRawUTF8(), sfz.getFullPathName().toRawUTF8());
-        for (auto& f : SampleLibrary::findAllSfz (SampleLibrary::installFolder (pn), 50))
-            std::printf ("  sfz: %s\n", f.getRelativePathFrom (SampleLibrary::installFolder (pn)).toRawUTF8());
-        return ok && sfz.existsAsFile() ? 0 : 1;
+        const int got = lib.installing();
+        const auto sfzGot = got == pn ? sfz : SampleLibrary::installed (got);
+        std::printf ("installazione %s: %s %s %s\nfile scelto: %s\n", SampleLibrary::source (got).name, ok ? "OK" : "FALLITA",
+                     lib.errorText().toRawUTF8(), lib.fallbackText().toRawUTF8(), sfzGot.getFullPathName().toRawUTF8());
+        for (auto& f : SampleLibrary::findAllSfz (SampleLibrary::installFolder (got), 50))
+            std::printf ("  sfz: %s\n", f.getRelativePathFrom (SampleLibrary::installFolder (got)).toRawUTF8());
+        return ok && sfzGot.existsAsFile() ? 0 : 1;
     }
     if (argc >= 3 && juce::String (argv[1]) == "--layer")
     {

@@ -40,34 +40,44 @@ jobs:
           cp export/riky-theme.mp3 RikyPianoMan-demo-Rikys-Theme.mp3
       - name: I 17 preset sullo stesso passaggio di Riky's Theme, in un MP3
         run: tools/preset_showcase.sh export/presets RikyPianoMan-preset-Character-Pianos.mp3
-      # Yamaha C5 Accurate-Salamander V6.2 (CC BY 3.0): archivio fisso su archive.org, controllato con l'MD5
-      - name: Archivio del Yamaha C5 Accurate-Salamander (dalla cache se c'è)
+      # Yamaha C5: Accurate-Salamander V6.2 da archive.org (se lo serve) e Salamander V3 originale da GitHub (sempre)
+      - name: Archivi del Yamaha C5 (dalla cache se ci sono)
         uses: actions/cache@v4
         with:
-          path: salamander.zip
-          key: accurate-salamander-v6.2-57908cac90aa3082a5e1b6e16648cb10
-      - name: Scarica e controlla l'archivio del Yamaha C5
+          path: |
+            salamander.zip
+            salamander-v3.zip
+          key: yamaha-c5-accurate-57908cac-v3-3382bf94
+      - name: Scarica gli archivi del Yamaha C5
         run: |
           ITEM=httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander
           FILE=AccurateSalamanderGrandPianoV6.2_48khz24bit.zip
           if [ ! -f salamander.zip ] || ! echo "57908cac90aa3082a5e1b6e16648cb10  salamander.zip" | md5sum -c --status; then
+            rm -f salamander.zip
             for U in "https://archive.org/download/$ITEM/$FILE" "https://ia801908.us.archive.org/0/items/$ITEM/$FILE" "https://ia601908.us.archive.org/0/items/$ITEM/$FILE"; do
               echo "== $U"
               curl -sS -I -L --max-time 60 -A "Riky Piano Man" "$U" | grep -iE "^HTTP|^location|^content-length" || true
-              if curl -fL --retry 3 --retry-delay 10 -C - -A "Riky Piano Man" -o salamander.zip "$U"; then break; fi
+              if curl -fL --retry 3 --retry-delay 10 -A "Riky Piano Man" -o salamander.zip "$U"; then break; fi
+              rm -f salamander.zip
             done
           fi
-          ls -l salamander.zip
-          echo "57908cac90aa3082a5e1b6e16648cb10  salamander.zip" | md5sum -c
-      - name: Installa il Yamaha C5 con il codice del plugin (MD5, estrazione, scelta del file sfz_live)
+          if [ -f salamander.zip ] && echo "57908cac90aa3082a5e1b6e16648cb10  salamander.zip" | md5sum -c; then echo "ACCURATE=1" >> "$GITHUB_ENV"; else rm -f salamander.zip; echo "::warning::archive.org non serve l'Accurate-Salamander: si prova solo il Salamander V3 da GitHub"; fi
+          [ -f salamander-v3.zip ] || curl -fL --retry 5 --retry-delay 10 -o salamander-v3.zip \
+            "https://github.com/sfzinstruments/SalamanderGrandPiano/archive/3382bf9496bba2486f5ab0de55a264d1dfc38404.zip"
+          ls -l salamander*.zip
+      - name: Installa e prova il Yamaha C5 Salamander V3 (codice del plugin, 88 tasti a 3 dinamiche, pedale, feltro, export)
+        run: |
+          mkdir -p "$RUNNER_TEMP/home3"
+          HOME="$RUNNER_TEMP/home3" RIKY_TEST_ARCHIVE="$PWD/salamander-v3.zip" ./build/riky_render_artefacts/Release/riky_render --install 2 | tee c5v3-install.txt
+          ./build/riky_render_artefacts/Release/riky_render --check "$(sed -n 's/^file scelto: //p' c5v3-install.txt)" export-c5v3
+          tools/preset_showcase.sh export-c5v3 RikyPianoMan-Yamaha-C5-preset.mp3
+          rm -rf "$RUNNER_TEMP/home3"
+      - name: Installa e prova il Yamaha C5 Accurate-Salamander (MD5, estrazione, scelta del file sfz_live)
+        if: env.ACCURATE == '1'
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           HOME="$RUNNER_TEMP/home" RIKY_TEST_ARCHIVE="$PWD/salamander.zip" ./build/riky_render_artefacts/Release/riky_render --install 1 | tee c5-install.txt
-          sed -n 's/^file scelto: //p' c5-install.txt > c5-sfz.txt
-          find "$RUNNER_TEMP/home/Music/Riky Piano Man" -maxdepth 3 | head -40
-      - name: Prova del Yamaha C5 (88 tasti a 3 dinamiche, pedale, feltro, export con i preset)
-        run: |
-          ./build/riky_render_artefacts/Release/riky_render --check "$(cat c5-sfz.txt)" export-c5
+          ./build/riky_render_artefacts/Release/riky_render --check "$(sed -n 's/^file scelto: //p' c5-install.txt)" export-c5
           tools/preset_showcase.sh export-c5 RikyPianoMan-Yamaha-C5-preset.mp3
       - uses: actions/upload-artifact@v4
         with:
@@ -215,8 +225,8 @@ jobs:
             **Pagina Modifica del suono e preset** (F3 nel programma): feltro, attacco, EQ a 4 bande, filtri, nastro, compressore, secondo strato con split, arpeggiatore e 17 preset (il Maestro e 16 colori ispirati ai Character Pianos di Yamaha Montage, senza campioni Yamaha). F7 e F8 cambiano preset, anche il Program Change del controller.
             RikyPianoMan-preset-Character-Pianos.mp3 fa sentire i 17 preset uno dopo l'altro sullo stesso passaggio di Riky's Theme. Come sono stati misurati e tarati: PRESET-CHARACTER-PIANOS.md.
 
-            **Secondo pianoforte: Yamaha C5 Accurate-Salamander** (Salamander Grand Piano di Alexander Holm, remaster V6.2 di Chisato Yamauchi, 48 kHz 24 bit, 16 dinamiche, licenza CC BY 3.0). Pulsante Installa, poi Yamaha C5: circa 1,7 GB da archive.org, controllati con l'impronta MD5; se il download si interrompe, Installa riprende da dove era arrivato. Nel campo Comando: installa c5, carica c5, carica maestro.
-            RikyPianoMan-Yamaha-C5-preset.mp3: il C5 installato da GitHub con il codice del plugin, sullo stesso passaggio, con alcuni preset.
+            **Secondo pianoforte: Yamaha C5** (Salamander Grand Piano di Alexander Holm, 48 kHz 24 bit, 16 dinamiche, licenza CC BY 3.0). Pulsante Installa, poi Yamaha C5. Il plugin prova prima la versione Accurate-Salamander V6.2 (remaster di Chisato Yamauchi, 1,7 GB da archive.org, controllata con l'MD5); se archive.org non la serve installa da solo il Salamander V3 originale da GitHub (circa 750 MB). Se il download si interrompe, Installa riprende da dove era arrivato. Nel campo Comando: installa c5, installa accurate, carica c5, carica maestro.
+            RikyPianoMan-Yamaha-C5-preset.mp3: il C5 installato su GitHub con il codice del plugin, sullo stesso passaggio di Riky's Theme, con alcuni preset.
           files: |
             dist/*.exe
             dist/*.zip

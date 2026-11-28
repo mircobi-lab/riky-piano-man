@@ -604,7 +604,8 @@ void RikyPanel::askInstall (int piano)
     // scelta del pianoforte: finestra nativa con tre pulsanti, letta come ogni finestra di dialogo
     auto label = [] (int pn, const juce::String& base)
     {
-        return base + (SampleLibrary::installed (pn).existsAsFile() ? juce::String (", installato") : juce::String());
+        const auto f = pn == SampleLibrary::salamander ? SampleLibrary::installedC5() : SampleLibrary::installed (pn);
+        return base + (f.existsAsFile() ? juce::String (", installato") : juce::String());
     };
     const auto opts = juce::MessageBoxOptions()
         .withIconType (juce::MessageBoxIconType::QuestionIcon)
@@ -621,10 +622,12 @@ void RikyPanel::askInstall (int piano)
     {
         if (safeThis == nullptr || r == 0) return;
         const int pn = r == 2 ? SampleLibrary::salamander : SampleLibrary::maestro;
-        if (const auto f = SampleLibrary::installed (pn); f.existsAsFile())
+        if (const auto f = pn == SampleLibrary::salamander ? SampleLibrary::installedC5() : SampleLibrary::installed (pn); f.existsAsFile())
         {
             safeThis->proc.loadPiano (f);
-            safeThis->say ("Carico " + juce::String (juce::CharPointer_UTF8 (SampleLibrary::source (pn).spoken)));
+            const bool v3 = pn == SampleLibrary::salamander && ! SampleLibrary::installed (SampleLibrary::salamander).existsAsFile();
+            safeThis->say ("Carico " + juce::String (juce::CharPointer_UTF8 (SampleLibrary::source (v3 ? (int) SampleLibrary::salamanderV3 : pn).spoken))
+                           + (v3 ? juce::String (". Per la versione Accurate, nel campo Comando scrivi installa accurate.") : juce::String()));
         }
         else safeThis->confirmInstall (pn);
     });
@@ -860,7 +863,12 @@ void RikyPanel::announceChanges()
         else if ((Status) st == Status::error)
             say ("Errore pianoforte: " + proc.engine.errorText().toLowerCase());
     }
-    // download
+    // download: il C5 passa alla versione originale se archive.org non dà l'Accurate
+    if (const bool fb = proc.library.fallbackText().isNotEmpty(); fb != saidFallback)
+    {
+        saidFallback = fb;
+        if (fb) say (juce::CharPointer_UTF8 ("Archive.org non dà la versione Accurate: scarico il Salamander originale da GitHub, circa 750 megabyte."));
+    }
     if (const int ls = (int) proc.library.state(); ls != saidLib)
     {
         saidLib = ls;
@@ -1069,7 +1077,7 @@ void RikyPanel::runCommand (const juce::String& typed)
     else if (is ({ "panic", "panico" })) { panicBtn.triggerClick(); reply = "Panic: note spente"; }
     else if (is ({ "installa", "install" }))
     {
-        const int pn = arg.isEmpty() ? -1 : (arg == "c5" || arg == "salamander" || arg == "yamaha") ? (int) SampleLibrary::salamander : (int) SampleLibrary::maestro;
+        const int pn = arg.isEmpty() ? -1 : (arg == "c5" || arg == "salamander" || arg == "yamaha" || arg == "accurate") ? (int) SampleLibrary::salamander : (int) SampleLibrary::maestro;
         askInstall (pn);
         reply = "Installa: finestra di conferma";
     }
@@ -1077,10 +1085,10 @@ void RikyPanel::runCommand (const juce::String& typed)
     {
         const auto what = w == "carica" ? arg : w;
         const int pn = (what == "c5" || what == "salamander" || what == "yamaha") ? (int) SampleLibrary::salamander : (int) SampleLibrary::maestro;
-        if (const auto f = SampleLibrary::installed (pn); f.existsAsFile())
+        if (const auto f = pn == SampleLibrary::salamander ? SampleLibrary::installedC5() : SampleLibrary::installed (pn); f.existsAsFile())
         {
             proc.loadPiano (f);
-            reply = "Carico " + juce::String (juce::CharPointer_UTF8 (SampleLibrary::source (pn).spoken));
+            reply = "Carico " + f.getFileNameWithoutExtension();
         }
         else reply = juce::String (juce::CharPointer_UTF8 (SampleLibrary::source (pn).spoken)) + " non installato. Scrivi installa " + (pn == SampleLibrary::salamander ? "c5" : "maestro");
     }
@@ -1425,7 +1433,9 @@ void RikyPanel::showLibraryMenu()
     m.addItem (10001, "OPEN ANOTHER SFZ FILE...");
     m.addItem (10002, "SHOW LIBRARY FOLDER");
     m.addItem (10003, SampleLibrary::installed (SampleLibrary::maestro).existsAsFile() ? "MAESTRO CONCERT GRAND (INSTALLED)" : "MAESTRO CONCERT GRAND: DOWNLOAD 256 MB...");
-    m.addItem (10004, SampleLibrary::installed (SampleLibrary::salamander).existsAsFile() ? "YAMAHA C5 ACCURATE-SALAMANDER (INSTALLED)" : "YAMAHA C5 ACCURATE-SALAMANDER: DOWNLOAD 1.7 GB...");
+    m.addItem (10004, SampleLibrary::installed (SampleLibrary::salamander).existsAsFile() ? "YAMAHA C5 ACCURATE-SALAMANDER (INSTALLED)"
+                    : SampleLibrary::installed (SampleLibrary::salamanderV3).existsAsFile() ? "YAMAHA C5 SALAMANDER (INSTALLED)"
+                    : "YAMAHA C5 SALAMANDER: DOWNLOAD 0.7-1.7 GB...");
     juce::Component::SafePointer<RikyPanel> safeThis (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&libraryBtn), [safeThis, files] (int r)
     {
@@ -1435,7 +1445,7 @@ void RikyPanel::showLibraryMenu()
         else if (r == 10003 || r == 10004)
         {
             const int pn = r == 10004 ? SampleLibrary::salamander : SampleLibrary::maestro;
-            if (const auto f = SampleLibrary::installed (pn); f.existsAsFile()) safeThis->proc.loadPiano (f);
+            if (const auto f = pn == SampleLibrary::salamander ? SampleLibrary::installedC5() : SampleLibrary::installed (pn); f.existsAsFile()) safeThis->proc.loadPiano (f);
             else safeThis->askInstall (pn);
         }
         else if (r > 0 && r <= (int) files.size()) safeThis->proc.loadPiano (files[(size_t) r - 1]);
@@ -1617,8 +1627,10 @@ void RikyPanel::paintDisplay (juce::Graphics& g)
         line (row2, { { "PRESET", juce::String (proc.getCurrentProgram() + 1) + " " + presets::name (proc.getCurrentProgram()) + (proc.presetEdited() ? " *" : "") } });
     else if (info != nullptr && info->name.containsIgnoreCase ("Maestro Concert Grand"))
         line (row2, { { "YAMAHA CF-3", "SAMPLED BY MATS HELGESSON 2003" }, { "SFZ", "KINWIE" } });
-    else if (info != nullptr && info->file.getFullPathName().containsIgnoreCase ("Salamander"))
+    else if (info != nullptr && info->file.getFullPathName().containsIgnoreCase ("Accurate"))
         line (row2, { { "YAMAHA C5", "SALAMANDER BY ALEXANDER HOLM" }, { "REMASTER", "C. YAMAUCHI" } });
+    else if (info != nullptr && info->file.getFullPathName().containsIgnoreCase ("Salamander"))
+        line (row2, { { "YAMAHA C5", "SALAMANDER GRAND PIANO V3 BY ALEXANDER HOLM" } });
     else if (info != nullptr)
         line (row2, { { "SFZ", info->file.getFileName().toUpperCase() }, { "IN", info->file.getParentDirectory().getFileName().toUpperCase() } });
 

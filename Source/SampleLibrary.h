@@ -9,7 +9,8 @@
 //  0 Maestro Concert Grand (Yamaha CF-3, Mats Helgesson 2003): dal repository ufficiale sfzinstruments su GitHub.
 //    La licenza non consente di modificarli e ridistribuirli.
 //  1 Accurate-Salamander Grand Piano V6.2 (Yamaha C5, Alexander Holm, remaster di Chisato Yamauchi): da archive.org,
-//    licenza CC BY 3.0.
+//    licenza CC BY 3.0. Se archive.org non lo dà, si installa da solo il 2.
+//  2 Salamander Grand Piano V3 (stesse registrazioni del Yamaha C5, senza remaster): da sfzinstruments su GitHub, CC BY 3.0.
 namespace riky
 {
 struct PianoSource
@@ -34,7 +35,8 @@ public:
     static constexpr const char* repoUrl = "https://github.com/sfzinstruments/MatsHelgesson.MaestroConcertGrandPiano";
     static constexpr const char* sfzName = "Maestro Concert Grand.sfz";
     static constexpr juce::int64 expectedBytes = 268000000;   // circa 256 MB di FLAC
-    enum Piano { maestro = 0, salamander = 1, numPianos = 2 };
+    enum Piano { maestro = 0, salamander = 1, salamanderV3 = 2, numPianos = 3 };
+    static juce::File installedC5();                          // Accurate se c'è, altrimenti il Salamander V3, altrimenti vuoto
     static const PianoSource& source (int piano);
 
     enum class State { idle, downloading, extracting, done, failed, verifying };
@@ -65,6 +67,7 @@ public:
     float progress() const noexcept { return progressValue.load(); }      // 0..1 (stima se il server non dà la lunghezza)
     juce::int64 bytesDone() const noexcept { return bytes.load(); }
     juce::String errorText() const;
+    juce::String fallbackText() const;                        // non vuoto se il C5 è passato alla versione originale
     std::function<void (const juce::File& sfz)> onInstalled;  // thread dei messaggi
     std::function<void()> onProgress;                         // thread dei messaggi
 
@@ -73,7 +76,7 @@ private:
     std::atomic<float> progressValue { 0.f };
     std::atomic<juce::int64> bytes { 0 };
     mutable juce::CriticalSection lock;
-    juce::String error;
+    juce::String error, fallbackNote;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
 
     void run() override;

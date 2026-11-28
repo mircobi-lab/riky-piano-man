@@ -123,6 +123,7 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton presetPrev { "<" }, presetNext { ">" }, presetSave { "SAVE" };
     int shownPreset = -1, shownPresetCount = -1, saidPreset = -2;
+    bool saidFallback = false;
     bool shownEdited = false;
     void refreshPresetBox();
     void choosePreset (int index, bool announce);
