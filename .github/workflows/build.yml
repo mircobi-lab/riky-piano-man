@@ -40,6 +40,30 @@ jobs:
           cp export/riky-theme.mp3 RikyPianoMan-demo-Rikys-Theme.mp3
       - name: I 17 preset sullo stesso passaggio di Riky's Theme, in un MP3
         run: tools/preset_showcase.sh export/presets RikyPianoMan-preset-Character-Pianos.mp3
+      # Yamaha C5 Accurate-Salamander V6.2 (CC BY 3.0): archivio fisso su archive.org, controllato con l'MD5
+      - name: Archivio del Yamaha C5 Accurate-Salamander (dalla cache se c'è)
+        uses: actions/cache@v4
+        with:
+          path: salamander.zip
+          key: accurate-salamander-v6.2-57908cac90aa3082a5e1b6e16648cb10
+      - name: Scarica e controlla l'archivio del Yamaha C5
+        run: |
+          if [ ! -f salamander.zip ] || ! echo "57908cac90aa3082a5e1b6e16648cb10  salamander.zip" | md5sum -c --status; then
+            curl -fL --retry 5 --retry-delay 10 -C - -o salamander.zip \
+              "https://archive.org/download/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/AccurateSalamanderGrandPianoV6.2_48khz24bit.zip"
+          fi
+          ls -l salamander.zip
+          echo "57908cac90aa3082a5e1b6e16648cb10  salamander.zip" | md5sum -c
+      - name: Installa il Yamaha C5 con il codice del plugin (MD5, estrazione, scelta del file sfz_live)
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          HOME="$RUNNER_TEMP/home" RIKY_TEST_ARCHIVE="$PWD/salamander.zip" ./build/riky_render_artefacts/Release/riky_render --install 1 | tee c5-install.txt
+          sed -n 's/^file scelto: //p' c5-install.txt > c5-sfz.txt
+          find "$RUNNER_TEMP/home/Music/Riky Piano Man" -maxdepth 3 | head -40
+      - name: Prova del Yamaha C5 (88 tasti a 3 dinamiche, pedale, feltro, export con i preset)
+        run: |
+          ./build/riky_render_artefacts/Release/riky_render --check "$(cat c5-sfz.txt)" export-c5
+          tools/preset_showcase.sh export-c5 RikyPianoMan-Yamaha-C5-preset.mp3
       - uses: actions/upload-artifact@v4
         with:
           name: prova-audio
@@ -51,6 +75,7 @@ jobs:
           path: |
             RikyPianoMan-demo-Rikys-Theme.mp3
             RikyPianoMan-preset-Character-Pianos.mp3
+            RikyPianoMan-Yamaha-C5-preset.mp3
 
   mac:
     name: macOS (Intel + Apple Silicon)
@@ -184,6 +209,9 @@ jobs:
 
             **Pagina Modifica del suono e preset** (F3 nel programma): feltro, attacco, EQ a 4 bande, filtri, nastro, compressore, secondo strato con split, arpeggiatore e 17 preset (il Maestro e 16 colori ispirati ai Character Pianos di Yamaha Montage, senza campioni Yamaha). F7 e F8 cambiano preset, anche il Program Change del controller.
             RikyPianoMan-preset-Character-Pianos.mp3 fa sentire i 17 preset uno dopo l'altro sullo stesso passaggio di Riky's Theme. Come sono stati misurati e tarati: PRESET-CHARACTER-PIANOS.md.
+
+            **Secondo pianoforte: Yamaha C5 Accurate-Salamander** (Salamander Grand Piano di Alexander Holm, remaster V6.2 di Chisato Yamauchi, 48 kHz 24 bit, 16 dinamiche, licenza CC BY 3.0). Pulsante Installa, poi Yamaha C5: circa 1,7 GB da archive.org, controllati con l'impronta MD5; se il download si interrompe, Installa riprende da dove era arrivato. Nel campo Comando: installa c5, carica c5, carica maestro.
+            RikyPianoMan-Yamaha-C5-preset.mp3: il C5 installato da GitHub con il codice del plugin, sullo stesso passaggio, con alcuni preset.
           files: |
             dist/*.exe
             dist/*.zip

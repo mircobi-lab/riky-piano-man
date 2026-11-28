@@ -165,6 +165,7 @@ target_link_libraries(RikyPianoMan
         RikyData
         juce::juce_audio_utils
         juce::juce_dsp
+        juce::juce_cryptography
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -174,9 +175,9 @@ target_link_libraries(RikyPianoMan
 option(RIKY_BUILD_TOOLS "Compila lo strumento di render di prova" OFF)
 if(RIKY_BUILD_TOOLS)
     juce_add_console_app(riky_render PRODUCT_NAME "riky_render")
-    target_sources(riky_render PRIVATE tools/render.cpp ${RIKY_ENGINE_SOURCES})
+    target_sources(riky_render PRIVATE tools/render.cpp Source/SampleLibrary.cpp ${RIKY_ENGINE_SOURCES})
     target_include_directories(riky_render PRIVATE Source)
     target_compile_definitions(riky_render PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    target_link_libraries(riky_render PRIVATE sfizz::sfizz rikylame RikyData juce::juce_dsp juce::juce_audio_processors juce::juce_audio_basics juce::juce_audio_formats juce::juce_events juce::juce_gui_basics
+    target_link_libraries(riky_render PRIVATE sfizz::sfizz rikylame RikyData juce::juce_dsp juce::juce_cryptography juce::juce_audio_processors juce::juce_audio_basics juce::juce_audio_formats juce::juce_events juce::juce_gui_basics
                                       PUBLIC juce::juce_recommended_config_flags)
 endif()

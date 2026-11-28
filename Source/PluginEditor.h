@@ -171,7 +171,8 @@ private:
     bool saidExportBusy = false;
     int a11yTicks = 0;
     Ctl* find (const char* pid);
-    void askInstall();
+    void askInstall (int piano = -1);      // -1: prima si sceglie quale pianoforte
+    void confirmInstall (int piano);
     void chooseFile();
     void showLibraryMenu();
     void showDisplayMenu();

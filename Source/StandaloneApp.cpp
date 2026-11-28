@@ -67,12 +67,13 @@ public:
         if (proc == nullptr) return;
         juce::String shot, a11yReport;
         bool installing = args.contains ("--install");
+        int installPianoIndex = 0;   // --install c5 per il Yamaha C5
         for (int i = 0; i + 1 < args.size(); ++i)
         {
             const auto a = args[i], v = args[i + 1].unquoted();
             if (a == "--sfz") proc->loadPiano (juce::File (v));
             else if (a == "--shot") shot = v;
-            else if (a == "--install") installing = true;
+            else if (a == "--install") { installing = true; if (v == "c5" || v == "salamander") installPianoIndex = riky::SampleLibrary::salamander; }
             else if (a == "--param")   // --param ID=valore (valore reale del parametro)
             {
                 if (auto* prm = dynamic_cast<juce::RangedAudioParameter*> (proc->state.getParameter (v.upToFirstOccurrenceOf ("=", false, false))))
@@ -91,7 +92,7 @@ public:
                 });
             }
         }
-        if (installing) proc->installPiano();
+        if (installing) proc->installPiano (installPianoIndex);
         if (a11yReport.isNotEmpty())
             juce::Timer::callAfterDelay (3000, [this, a11yReport] { writeA11yReport (juce::File (a11yReport)); if (shotPath.isEmpty()) systemRequestedQuit(); });
         shotPath = shot;
@@ -103,7 +104,7 @@ public:
     {
         auto* proc = dynamic_cast<RikyProcessor*> (mainWindow->getAudioProcessor());
         using LS = riky::SampleLibrary::State;
-        const bool busy = proc != nullptr && installing && (proc->library.state() == LS::downloading || proc->library.state() == LS::extracting);
+        const bool busy = proc != nullptr && installing && proc->libraryBusy();
         if (busy && waitedMs < 15 * 60 * 1000)
         {
             if (waitedMs % 10000 == 0)

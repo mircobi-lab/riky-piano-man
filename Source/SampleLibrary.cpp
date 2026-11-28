@@ -1,4 +1,5 @@
 #include "SampleLibrary.h"
+#include <juce_cryptography/juce_cryptography.h>
 
 namespace riky
 {
@@ -15,6 +16,22 @@ namespace
     }
 }
 
+const PianoSource& SampleLibrary::source (int piano)
+{
+    static const PianoSource list[numPianos] = {
+        { "MAESTRO CONCERT GRAND", "Maestro Concert Grand, Yamaha CF-3 da concerto",
+          "https://github.com/sfzinstruments/MatsHelgesson.MaestroConcertGrandPiano/archive/717078b450eccc4a7733755f4b5973426ebc23e9.zip",
+          "GITHUB / SFZINSTRUMENTS", "Maestro Concert Grand", "", 268000000, "*.flac", 800,
+          "Campioni di Mats Helgesson, 2003, file SFZ di Kinwie. Non si possono modificare, ridistribuire o vendere." },
+        { "YAMAHA C5 ACCURATE-SALAMANDER", "Yamaha C5, Accurate-Salamander Grand Piano",
+          "https://archive.org/download/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/AccurateSalamanderGrandPianoV6.2_48khz24bit.zip",
+          "ARCHIVE.ORG / ACCURATE-SALAMANDER", "Yamaha C5 Accurate-Salamander", "57908cac90aa3082a5e1b6e16648cb10", 1658825437, "*.wav", 600,
+          "Salamander Grand Piano di Alexander Holm (Yamaha C5), remaster Accurate-Salamander V6.2 di Chisato Yamauchi, "
+          "48 kHz 24 bit, 16 dinamiche. Licenza Creative Commons Attribuzione 3.0." },
+    };
+    return list[juce::jlimit (0, numPianos - 1, piano)];
+}
+
 SampleLibrary::SampleLibrary() : juce::Thread ("Riky Piano Man installer") {}
 
 SampleLibrary::~SampleLibrary()
@@ -28,7 +45,59 @@ juce::File SampleLibrary::baseFolder()
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Riky Piano Man");
 }
 
-juce::File SampleLibrary::installFolder() { return baseFolder().getChildFile ("Maestro Concert Grand"); }
+juce::File SampleLibrary::installFolder (int piano) { return baseFolder().getChildFile (source (piano).folder); }
+
+juce::File SampleLibrary::findPianoSfz (int piano, const juce::File& folder)
+{
+    if (piano == maestro) return findSfz (folder);
+    if (! folder.isDirectory()) return {};
+    // Accurate-Salamander: tre gruppi di file (sfz_daw, sfz_live, sfz_minimum). Per suonare dal vivo serve sfz_live
+    // (latenza zero, mezzo pedale e risonanza del pedale); tra i file si preferisce quello dell'Accurate, il più breve.
+    juce::File best;
+    int bestScore = -1000;
+    for (const auto& e : juce::RangedDirectoryIterator (folder, true, "*.sfz", juce::File::findFiles))
+    {
+        const auto f = e.getFile();
+        const auto path = f.getRelativePathFrom (folder).toLowerCase().replaceCharacter ('\\', '/');
+        int score = 0;
+        if (path.contains ("sfz_live")) score += 40;
+        else if (path.contains ("sfz_daw")) score += 20;
+        else if (path.contains ("minimum")) score -= 10;
+        if (path.contains ("accurate")) score += 8;
+        for (auto* other : { "noct", "twilight", "moonlight" }) if (path.contains (other)) score -= 30;
+        score -= f.getFileName().length() / 8;
+        if (score > bestScore) { bestScore = score; best = f; }
+    }
+    return best;
+}
+
+bool SampleLibrary::looksComplete (int piano, const juce::File& sfz)
+{
+    if (piano == maestro) return looksComplete (sfz);
+    if (! sfz.existsAsFile()) return false;
+    const auto& src = source (piano);
+    // radice dell'installazione: si sale finché la cartella sopra è Musica/Riky Piano Man o la cartella di estrazione
+    auto root = sfz.getParentDirectory();
+    for (int i = 0; i < 6; ++i)
+    {
+        const auto up = root.getParentDirectory();
+        if (up == root || up == baseFolder() || up.getFileName().equalsIgnoreCase ("extract-tmp")) break;
+        root = up;
+    }
+    int n = 0;
+    for (const auto& e : juce::RangedDirectoryIterator (root, true, src.sampleWildcard, juce::File::findFiles))
+    {
+        juce::ignoreUnused (e);
+        if (++n >= src.minSamples) return true;
+    }
+    return false;
+}
+
+juce::File SampleLibrary::installed (int piano)
+{
+    const auto f = findPianoSfz (piano, installFolder (piano));
+    return looksComplete (piano, f) ? f : juce::File();
+}
 
 juce::File SampleLibrary::findSfz (const juce::File& folder)
 {
@@ -124,9 +193,10 @@ void SampleLibrary::fail (const juce::String& e)
     post ([this] { if (onProgress) onProgress(); });
 }
 
-void SampleLibrary::startInstall()
+void SampleLibrary::startInstall (int piano)
 {
     if (isThreadRunning()) return;
+    pianoValue.store (juce::jlimit (0, numPianos - 1, piano));
     {
         const juce::ScopedLock sl (lock);
         error = {};
@@ -141,48 +211,82 @@ void SampleLibrary::cancel() { signalThreadShouldExit(); }
 
 void SampleLibrary::run()
 {
+    const int piano = pianoValue.load();
+    const auto& src = source (piano);
     const auto base = baseFolder();
     if (! base.createDirectory()) { fail ("CANNOT CREATE " + base.getFullPathName()); return; }
-    const auto zipFile = base.getChildFile ("download.zip");
-    zipFile.deleteFile();
 
-    // 1. download dell'archivio del repository ufficiale, alla versione fissata
-    juce::URL url (juce::String (repoUrl) + "/archive/" + repoCommit + ".zip");
-    // solo per le prove automatiche: un archivio locale al posto di GitHub
-    if (const auto testZip = juce::SystemStats::getEnvironmentVariable ("RIKY_TEST_ARCHIVE", {}); testZip.isNotEmpty())
-        url = juce::URL (juce::File (testZip));
-    int status = 0;
-    auto in = url.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                         .withConnectionTimeoutMs (20000)
-                                         .withNumRedirectsToFollow (8)
-                                         .withStatusCode (&status));
-    if (in == nullptr) { fail ("NO CONNECTION TO GITHUB"); return; }
-    if (status != 0 && status != 200) { fail ("GITHUB ANSWERED " + juce::String (status)); return; }
-    const auto total = in->getTotalLength();
+    // spazio: archivio + file estratti, con un margine
+    const auto needed = (juce::int64) ((double) src.bytes * 2.3);
+    if (const auto freeBytes = base.getBytesFreeOnVolume(); freeBytes > 0 && freeBytes < needed)
     {
-        juce::FileOutputStream out (zipFile);
-        if (! out.openedOk()) { fail ("CANNOT WRITE " + zipFile.getFullPathName()); return; }
+        fail ("NOT ENOUGH DISK SPACE: " + juce::String ((double) needed / 1.0e9, 1) + " GB NEEDED, "
+              + juce::String ((double) freeBytes / 1.0e9, 1) + " GB FREE");
+        return;
+    }
+
+    // 1. download, che riprende da dove si era fermato (file .part) se il server lo permette
+    const auto part = base.getChildFile (juce::String (src.folder) + ".zip.part");
+    const auto zipFile = base.getChildFile (juce::String (src.folder) + ".zip");
+    zipFile.deleteFile();
+    juce::URL url (src.url);
+    // solo per le prove automatiche: un archivio locale al posto del server
+    const auto testZip = juce::SystemStats::getEnvironmentVariable ("RIKY_TEST_ARCHIVE", {});
+    if (testZip.isNotEmpty()) { url = juce::URL (juce::File (testZip)); part.deleteFile(); }
+    juce::int64 have = part.existsAsFile() ? part.getSize() : 0;
+    int status = 0;
+    juce::StringPairArray headers;
+    const auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
+                             .withConnectionTimeoutMs (30000)
+                             .withNumRedirectsToFollow (8)
+                             .withStatusCode (&status)
+                             .withResponseHeaders (&headers)
+                             .withExtraHeaders (have > 0 ? "Range: bytes=" + juce::String (have) + "-" : juce::String());
+    auto in = url.createInputStream (options);
+    if (in == nullptr) { fail ("NO CONNECTION TO " + juce::String (src.from).upToFirstOccurrenceOf (" ", false, false)); return; }
+    if (have > 0 && status == 200) { part.deleteFile(); have = 0; }          // il server ricomincia da capo
+    else if (have > 0 && status == 416) { have = part.getSize(); }           // già tutto scaricato
+    if (status != 0 && status != 200 && status != 206 && status != 416) { fail ("SERVER ANSWERED " + juce::String (status)); return; }
+    const auto streamLen = in->getTotalLength();
+    const auto total = streamLen > 0 ? streamLen + (status == 206 ? have : 0) : src.bytes;
+    bytes.store (have);
+    if (status != 416)
+    {
+        juce::FileOutputStream out (part);                 // apre in fondo al file: aggiunge dopo quello che c'è
+        if (! out.openedOk()) { fail ("CANNOT WRITE " + part.getFullPathName()); return; }
+        if (have == 0) { out.setPosition (0); out.truncate(); }
         juce::HeapBlock<char> buf (1 << 16);
         float lastPosted = -1.f;
         for (;;)
         {
-            if (threadShouldExit()) { out.flush(); zipFile.deleteFile(); fail ("CANCELLED"); return; }
+            if (threadShouldExit()) { out.flush(); fail ("CANCELLED"); return; }   // il .part resta: la prossima volta riprende
             const int n = in->read (buf.get(), 1 << 16);
-            if (n < 0) { zipFile.deleteFile(); fail ("DOWNLOAD INTERRUPTED"); return; }
+            if (n < 0) { out.flush(); fail ("DOWNLOAD INTERRUPTED, PRESS INSTALL TO RESUME"); return; }
             if (n == 0) { if (in->isExhausted()) break; wait (5); continue; }
-            if (! out.write (buf.get(), (size_t) n)) { zipFile.deleteFile(); fail ("DISK FULL?"); return; }
+            if (! out.write (buf.get(), (size_t) n)) { fail ("DISK FULL?"); return; }
             bytes += n;
-            const float p = (float) juce::jlimit (0.0, .99, (double) bytes.load() / (double) (total > 0 ? total : expectedBytes));
+            const float p = (float) juce::jlimit (0.0, .99, (double) bytes.load() / (double) juce::jmax ((juce::int64) 1, total));
             progressValue.store (p);
             if (p - lastPosted > .005f) { lastPosted = p; post ([this] { if (onProgress) onProgress(); }); }
         }
         out.flush();
-        if (out.getStatus().failed()) { zipFile.deleteFile(); fail ("CANNOT WRITE THE ARCHIVE"); return; }
+        if (out.getStatus().failed()) { fail ("CANNOT WRITE THE ARCHIVE"); return; }
     }
     in.reset();
-    if (total > 0 && bytes.load() != total) { zipFile.deleteFile(); fail ("DOWNLOAD INCOMPLETE"); return; }
+    if (testZip.isEmpty() && total > 0 && part.getSize() != total) { fail ("DOWNLOAD INCOMPLETE, PRESS INSTALL TO RESUME"); return; }
 
-    // 2. estrazione: file invariati, compreso mcgreadme.txt con le note legali dell'autore
+    // 2. controllo dell'impronta MD5, quando l'archivio è fisso
+    // (con un archivio di prova si può saltare: RIKY_TEST_SKIP_MD5, solo insieme a RIKY_TEST_ARCHIVE)
+    if (src.md5[0] != 0 && ! (testZip.isNotEmpty() && juce::SystemStats::getEnvironmentVariable ("RIKY_TEST_SKIP_MD5", {}).isNotEmpty()))
+    {
+        stateValue.store ((int) State::verifying);
+        post ([this] { if (onProgress) onProgress(); });
+        const auto got = juce::MD5 (part).toHexString();
+        if (! got.equalsIgnoreCase (src.md5)) { part.deleteFile(); fail ("ARCHIVE DAMAGED (MD5), PRESS INSTALL TO DOWNLOAD AGAIN"); return; }
+    }
+    part.moveFileTo (zipFile);
+
+    // 3. estrazione: file invariati, comprese le note legali degli autori
     stateValue.store ((int) State::extracting);
     post ([this] { if (onProgress) onProgress(); });
     const auto tmp = base.getChildFile ("extract-tmp");
@@ -193,15 +297,22 @@ void SampleLibrary::run()
         if (const auto r = zip.uncompressTo (tmp, true); r.failed()) { zipFile.deleteFile(); tmp.deleteRecursively(); fail ("EXTRACT FAILED: " + r.getErrorMessage()); return; }
     }
     zipFile.deleteFile();
-    const auto sfz = findSfz (tmp);
-    if (! looksComplete (sfz)) { tmp.deleteRecursively(); fail ("SAMPLES INCOMPLETE"); return; }
-    const auto dest = installFolder();
+    const auto sfz = findPianoSfz (piano, tmp);
+    if (! looksComplete (piano, sfz)) { tmp.deleteRecursively(); fail ("SAMPLES INCOMPLETE"); return; }
+    // si sposta la cartella più alta che contiene tutto (spesso l'archivio ha una sola cartella dentro)
+    auto top = tmp;
+    {
+        const auto kids = tmp.findChildFiles (juce::File::findFilesAndDirectories, false);
+        if (kids.size() == 1 && kids[0].isDirectory()) top = kids[0];
+    }
+    if (piano == maestro) top = sfz.getParentDirectory();
+    const auto dest = installFolder (piano);
     dest.deleteRecursively();
-    if (! sfz.getParentDirectory().moveFileTo (dest)) { fail ("CANNOT MOVE TO " + dest.getFullPathName()); return; }
+    if (! top.moveFileTo (dest)) { fail ("CANNOT MOVE TO " + dest.getFullPathName()); return; }
     tmp.deleteRecursively();
 
-    const auto finalSfz = findSfz (dest);
-    if (! looksComplete (finalSfz)) { fail ("SAMPLES INCOMPLETE"); return; }
+    const auto finalSfz = findPianoSfz (piano, dest);
+    if (! looksComplete (piano, finalSfz)) { fail ("SAMPLES INCOMPLETE"); return; }
     saveSfz (finalSfz);
     progressValue.store (1.f);
     stateValue.store ((int) State::done);

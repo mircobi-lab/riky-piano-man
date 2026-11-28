@@ -9,6 +9,7 @@
 #include "Voicing.h"
 #include "EditChain.h"
 #include "LayerSounds.h"
+#include "SampleLibrary.h"
 #include <BinaryData.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
@@ -173,6 +174,107 @@ int main (int argc, char** argv)
 {
     if (argc < 3) { std::printf ("uso: riky_render file.sfz uscita.wav\n"); return 2; }
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc >= 3 && juce::String (argv[1]) == "--check")
+    {
+        // prova di un pianoforte qualsiasi (in CI: il Yamaha C5 Accurate-Salamander scaricato davvero)
+        // uso: riky_render --check file.sfz [cartella-export]
+        const auto sfzFile = juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]);
+        Rig c;
+        c.s.offline = true;
+        c.engine.prepare (sr, block);
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        c.engine.loadAsync (sfzFile);
+        for (int k = 0; k < 6000 && c.engine.status() == PianoEngine::Status::loading; ++k) juce::Thread::sleep (20);
+        check (c.engine.status() == PianoEngine::Status::ready, "caricato in " + juce::String ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, 1) + " s: " + c.engine.errorText());
+        const auto in = c.engine.info();
+        if (in == nullptr) { std::printf ("ERRORI: %d\n", ++failures); return 1; }
+        std::printf ("regioni %d, gruppi %d, campioni %d, tasti %d, keyswitch %d, feltro %s\n", in->regions, in->groups, in->samples,
+                     (int) in->keys.count(), (int) in->switches.count(), in->feltAvailable ? "aggiunto" : "no (lo strumento ha un suo filtro)");
+        for (auto& ct : in->controls) std::printf ("  controllo CC%d %s = %.3f\n", ct.cc, ct.label.toRawUTF8(), ct.defaultValue);
+        for (size_t i = 0; i < in->controls.size() && i < (size_t) numSlots; ++i) c.s.slots[i] = in->controls[i].defaultValue;
+        // tutti gli 88 tasti a tre dinamiche
+        int silent = 0; float pkMax = 0.f; juce::String quiet;
+        for (int vel : { 30, 80, 120 })
+            for (int k = 21; k <= 108; ++k)
+            {
+                auto b = c.play (.5, { { .0, on (k, vel) }, { .4, off (k) } });
+                const float pk = b.getMagnitude (0, b.getNumSamples());
+                pkMax = juce::jmax (pkMax, pk);
+                if (pk < 1.0e-4f || ! finite (b)) { ++silent; if (quiet.length() < 120) quiet << k << "/" << vel << " "; }
+            }
+        check (silent == 0, "88 tasti a 3 dinamiche: tutti suonano" + (silent ? " - muti: " + quiet : juce::String()) + "  picco massimo "
+               + juce::String (juce::Decibels::gainToDecibels (pkMax), 1) + " dBFS");
+        c.play (2.0, { { .0, cc (123, 0) } });
+        // pedale: la nota continua dopo lo stacco
+        auto ped = c.play (3.0, { { .0, cc (64, 127) }, { .05, on (60, 90) }, { .5, off (60) }, { 2.8, cc (64, 0) } });
+        check (rms (ped, 1.5, 2.5) > rms (ped, .1, .4) * .05f, "pedale di risonanza: la nota resta dopo lo stacco");
+        c.play (3.0, {});
+        // feltro
+        if (in->feltAvailable)
+        {
+            auto bright = c.play (1.0, { { .0, on (72, 90) }, { .9, off (72) } });
+            c.s.felt = .7f;
+            auto dull = c.play (1.0, { { .0, on (72, 90) }, { .9, off (72) } });
+            c.s.felt = 0.f;
+            auto hf = [] (const juce::AudioBuffer<float>& b)
+            {
+                constexpr int order = 13, size = 1 << order;
+                juce::dsp::FFT fft (order);
+                std::vector<float> d ((size_t) size * 2, 0.f);
+                const int a = (int) (.05 * sr);
+                for (int i = 0; i < size && a + i < b.getNumSamples(); ++i) d[(size_t) i] = b.getSample (0, a + i) * (.5f - .5f * std::cos (6.2831853f * (float) i / (size - 1)));
+                fft.performFrequencyOnlyForwardTransform (d.data());
+                double tot = 0, hi = 0;
+                for (int k = 1; k < size / 2; ++k) { const double e = (double) d[(size_t) k] * d[(size_t) k]; tot += e; if (k * sr / size > 2500.0) hi += e; }
+                return (float) (10.0 * std::log10 (juce::jmax (1e-20, hi / juce::jmax (1e-20, tot))));
+            };
+            check (hf (dull) - hf (bright) < -8.f, "feltro 70%: acuti giu' di " + juce::String (hf (bright) - hf (dull), 1) + " dB");
+        }
+        // export con alcuni preset sui primi 12 secondi della demo
+        if (argc >= 4)
+        {
+            std::vector<SeqEvent> demoEv;
+            juce::MemoryInputStream ms (BinaryData::demorikytheme_mid, BinaryData::demorikytheme_midSize, false);
+            Sequencer::readMidi (ms, demoEv);
+            std::vector<SeqEvent> phrase;
+            for (auto& e : demoEv) if (e.time < 12.0) phrase.push_back (e);
+            { SeqEvent e; e.time = 12.0; e.msg = cc (64, 0); phrase.push_back (e); }
+            for (int k = 21; k <= 108; ++k) { SeqEvent e; e.time = 12.0; e.msg = off (k); phrase.push_back (e); }
+            const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]);
+            dir.createDirectory();
+            for (int pi : { 0, 1, 3, 4, 9 })
+            {
+                ParamHost host;
+                host.slotsFrom (in.get());
+                presets::apply (host.state, pi);
+                auto j = buildJob (host.state, sfzFile);
+                j.events = phrase;
+                j.dest = dir.getChildFile (juce::String (pi).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (presets::name (pi)) + ".wav");
+                j.format = Exporter::Format::wav24;
+                const auto r = Exporter::renderNow (j, [] (float) { return true; });
+                check (r.ok && r.peakDb < -.1f, "export con " + presets::name (pi) + ": picco " + juce::String (r.peakDb, 1) + " dBFS " + r.text);
+            }
+        }
+        std::printf (failures == 0 ? "TUTTO OK\n" : "ERRORI: %d\n", failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 3 && juce::String (argv[1]) == "--install")
+    {
+        // installazione con il codice del plugin (RIKY_TEST_ARCHIVE = archivio locale). uso: riky_render --install 0|1
+        SampleLibrary lib;
+        const int pn = juce::String (argv[2]).getIntValue();
+        lib.startInstall (pn);
+        juce::Thread::sleep (200);
+        while (lib.state() == SampleLibrary::State::downloading || lib.state() == SampleLibrary::State::verifying || lib.state() == SampleLibrary::State::extracting)
+            juce::Thread::sleep (200);
+        const bool ok = lib.state() == SampleLibrary::State::done;
+        const auto sfz = SampleLibrary::installed (pn);
+        std::printf ("installazione %s: %s %s\nfile scelto: %s\n", SampleLibrary::source (pn).name, ok ? "OK" : "FALLITA",
+                     lib.errorText().toRawUTF8(), sfz.getFullPathName().toRawUTF8());
+        for (auto& f : SampleLibrary::findAllSfz (SampleLibrary::installFolder (pn), 50))
+            std::printf ("  sfz: %s\n", f.getRelativePathFrom (SampleLibrary::installFolder (pn)).toRawUTF8());
+        return ok && sfz.existsAsFile() ? 0 : 1;
+    }
     if (argc >= 3 && juce::String (argv[1]) == "--layer")
     {
         // diagnostica: un file SFZ nel motore, accordo di 1,5 s, picco

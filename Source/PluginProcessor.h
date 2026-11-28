@@ -58,7 +58,13 @@ public:
     riky::Cues cues;
     std::function<void()> showAudioSettings;         // solo nell'app autonoma: finestra Audio e MIDI
     bool exportSong (const juce::File& dest, riky::Exporter::Format);   // render offline del brano del sequencer
-    void installPiano() { library.startInstall(); }
+    void installPiano (int piano = riky::SampleLibrary::maestro) { library.startInstall (piano); }
+    bool libraryBusy() const noexcept
+    {
+        const auto ls = library.state();
+        using S = riky::SampleLibrary::State;
+        return ls == S::downloading || ls == S::verifying || ls == S::extracting;
+    }
     bool selectPreset (int index);                   // applica un preset e lo ricorda
     juce::File saveUserPreset (const juce::String& name);
     std::atomic<int> currentPreset { 0 }, programRequest { -1 };   // program change dal MIDI: preset scelto nel timer

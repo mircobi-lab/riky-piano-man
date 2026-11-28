@@ -4,29 +4,51 @@
 #include <juce_data_structures/juce_data_structures.h>
 #include <atomic>
 
-// Dove stanno i campioni del Maestro Concert Grand e come si scaricano.
-// I campioni NON sono dentro il plugin: la licenza di Mats Helgesson non consente di modificarli e ridistribuirli.
-// Il plugin li scarica, invariati e con il loro mcgreadme.txt, dal repository ufficiale sfzinstruments su GitHub.
+// Dove stanno i pianoforti da scaricare e come si installano.
+// I campioni NON sono dentro il plugin: si scaricano invariati, con le note degli autori, nella cartella Musica/Riky Piano Man.
+//  0 Maestro Concert Grand (Yamaha CF-3, Mats Helgesson 2003): dal repository ufficiale sfzinstruments su GitHub.
+//    La licenza non consente di modificarli e ridistribuirli.
+//  1 Accurate-Salamander Grand Piano V6.2 (Yamaha C5, Alexander Holm, remaster di Chisato Yamauchi): da archive.org,
+//    licenza CC BY 3.0.
 namespace riky
 {
+struct PianoSource
+{
+    const char* name;            // nome breve (display, cartella)
+    const char* spoken;          // per il lettore di schermo
+    const char* url;             // archivio ZIP
+    const char* from;            // da dove (display)
+    const char* folder;          // cartella in Musica/Riky Piano Man
+    const char* md5;             // impronta dell'archivio (vuota se il server non la garantisce)
+    juce::int64 bytes;           // dimensione dell'archivio
+    const char* sampleWildcard;  // campioni da contare per dire che l'installazione è completa
+    int minSamples;
+    const char* credits;         // autori e licenza, per la finestra di conferma
+};
+
 class SampleLibrary : private juce::Thread
 {
 public:
-    // versione fissata del repository (commit del 23 agosto 2020, l'ultima)
+    // Maestro: versione fissata del repository (commit del 23 agosto 2020, l'ultima)
     static constexpr const char* repoCommit = "717078b450eccc4a7733755f4b5973426ebc23e9";
     static constexpr const char* repoUrl = "https://github.com/sfzinstruments/MatsHelgesson.MaestroConcertGrandPiano";
     static constexpr const char* sfzName = "Maestro Concert Grand.sfz";
     static constexpr juce::int64 expectedBytes = 268000000;   // circa 256 MB di FLAC
+    enum Piano { maestro = 0, salamander = 1, numPianos = 2 };
+    static const PianoSource& source (int piano);
 
-    enum class State { idle, downloading, extracting, done, failed };
+    enum class State { idle, downloading, extracting, done, failed, verifying };
 
     SampleLibrary();
     ~SampleLibrary() override;
 
     static juce::File baseFolder();                           // Musica/Riky Piano Man
-    static juce::File installFolder();                        // Musica/Riky Piano Man/Maestro Concert Grand
-    static juce::File findSfz (const juce::File& folder);     // cerca il file .sfz nella cartella (fino a 2 livelli)
-    static bool looksComplete (const juce::File& sfz);        // ci sono il file e i campioni?
+    static juce::File installFolder (int piano = maestro);    // Musica/Riky Piano Man/<cartella del pianoforte>
+    static juce::File findSfz (const juce::File& folder);     // Maestro: cerca il file .sfz nella cartella (fino a 2 livelli)
+    static juce::File findPianoSfz (int piano, const juce::File& folder);   // il file .sfz giusto di quel pianoforte
+    static bool looksComplete (const juce::File& sfz);        // Maestro: ci sono il file e i campioni?
+    static bool looksComplete (int piano, const juce::File& sfz);
+    static juce::File installed (int piano);                  // file .sfz se il pianoforte è installato, altrimenti vuoto
 
     // percorso scelto dall'utente, condiviso fra tutte le istanze e l'app
     static juce::File savedSfz();
@@ -36,7 +58,8 @@ public:
     static juce::Array<juce::File> recent();
     static juce::Array<juce::File> findAllSfz (const juce::File& folder, int maxFiles = 300);   // libreria: tutti i .sfz della cartella
 
-    void startInstall();                                      // download + estrazione in un thread
+    void startInstall (int piano = maestro);                  // download + controllo + estrazione in un thread
+    int installing() const noexcept { return pianoValue.load(); }   // pianoforte dell'ultima installazione
     void cancel();
     State state() const noexcept { return (State) stateValue.load(); }
     float progress() const noexcept { return progressValue.load(); }      // 0..1 (stima se il server non dà la lunghezza)
@@ -46,7 +69,7 @@ public:
     std::function<void()> onProgress;                         // thread dei messaggi
 
 private:
-    std::atomic<int> stateValue { (int) State::idle };
+    std::atomic<int> stateValue { (int) State::idle }, pianoValue { maestro };
     std::atomic<float> progressValue { 0.f };
     std::atomic<juce::int64> bytes { 0 };
     mutable juce::CriticalSection lock;

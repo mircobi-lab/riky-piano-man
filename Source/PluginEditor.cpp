@@ -592,31 +592,69 @@ void RikyPanel::askPresetName()
 }
 
 // ------------------------------------------------------------------------------------------------ campioni
-void RikyPanel::askInstall()
+void RikyPanel::askInstall (int piano)
 {
-    if (proc.library.state() == LibState::downloading || proc.library.state() == LibState::extracting)
+    if (proc.libraryBusy())
     {
         proc.library.cancel();
+        say ("Download fermato. Il file scaricato resta: la prossima volta riprende da dove era arrivato.");
         return;
     }
-    const auto dest = SampleLibrary::installFolder();
-    // finestra nativa del sistema: VoiceOver e NVDA la leggono come ogni altra finestra di dialogo
+    if (piano >= 0) { confirmInstall (piano); return; }
+    // scelta del pianoforte: finestra nativa con tre pulsanti, letta come ogni finestra di dialogo
+    auto label = [] (int pn, const juce::String& base)
+    {
+        return base + (SampleLibrary::installed (pn).existsAsFile() ? juce::String (", installato") : juce::String());
+    };
     const auto opts = juce::MessageBoxOptions()
         .withIconType (juce::MessageBoxIconType::QuestionIcon)
-        .withTitle (juce::CharPointer_UTF8 ("Installa il pianoforte Maestro Concert Grand"))
-        .withMessage (juce::String (juce::CharPointer_UTF8 ("Riky Piano Man scarica i campioni del Maestro Concert Grand, circa 256 megabyte, dal repository ufficiale su GitHub:\n"))
-                      + juce::String (SampleLibrary::repoUrl) + juce::String (juce::CharPointer_UTF8 ("\n\nVengono salvati senza modifiche, con il file di note dell'autore, in:\n"))
-                      + dest.getFullPathName() + juce::String (juce::CharPointer_UTF8 ("\n\nCampioni di Mats Helgesson, 2003. Set gratuito: non si può vendere.")))
-        .withButton ("Scarica", 1)
+        .withTitle ("Quale pianoforte?")
+        .withMessage (juce::String (juce::CharPointer_UTF8 ("Maestro Concert Grand: Yamaha CF-3 da concerto, 256 megabyte.\n"
+                                                           "Yamaha C5 Accurate-Salamander: mezzacoda di 2 metri, 48 kHz 24 bit, 16 dinamiche, 1,7 gigabyte.\n\n"
+                                                           "Un pianoforte già installato si carica subito.")))
+        .withButton (label (SampleLibrary::maestro, "Maestro"), 1)
+        .withButton (label (SampleLibrary::salamander, "Yamaha C5"), 2)
         .withButton ("Annulla", 0)
         .withAssociatedComponent (this);
     juce::Component::SafePointer<RikyPanel> safeThis (this);
     juce::NativeMessageBox::showForOptionsAsync (opts, [safeThis] (int r)
     {
+        if (safeThis == nullptr || r == 0) return;
+        const int pn = r == 2 ? SampleLibrary::salamander : SampleLibrary::maestro;
+        if (const auto f = SampleLibrary::installed (pn); f.existsAsFile())
+        {
+            safeThis->proc.loadPiano (f);
+            safeThis->say ("Carico " + juce::String (juce::CharPointer_UTF8 (SampleLibrary::source (pn).spoken)));
+        }
+        else safeThis->confirmInstall (pn);
+    });
+}
+
+void RikyPanel::confirmInstall (int piano)
+{
+    const auto& src = SampleLibrary::source (piano);
+    const auto dest = SampleLibrary::installFolder (piano);
+    const auto size = src.bytes >= 1000000000 ? juce::String ((double) src.bytes / 1.0e9, 1).replaceCharacter ('.', ',') + " gigabyte"
+                                              : juce::String (src.bytes / 1000000) + " megabyte";
+    const auto opts = juce::MessageBoxOptions()
+        .withIconType (juce::MessageBoxIconType::QuestionIcon)
+        .withTitle ("Installa " + juce::String (juce::CharPointer_UTF8 (src.spoken)))
+        .withMessage ("Riky Piano Man scarica circa " + size + " da:\n" + juce::String (src.url).upToLastOccurrenceOf ("/", false, false)
+                      + juce::String (juce::CharPointer_UTF8 ("\n\nI file vengono salvati senza modifiche, con le note degli autori, in:\n"))
+                      + dest.getFullPathName()
+                      + juce::String (juce::CharPointer_UTF8 ("\n\nSe il download si interrompe, Installa riprende da dove era arrivato.\n\n"))
+                      + juce::String (juce::CharPointer_UTF8 (src.credits)))
+        .withButton ("Scarica", 1)
+        .withButton ("Annulla", 0)
+        .withAssociatedComponent (this);
+    juce::Component::SafePointer<RikyPanel> safeThis (this);
+    juce::NativeMessageBox::showForOptionsAsync (opts, [safeThis, piano] (int r)
+    {
         if (safeThis != nullptr && r == 1)
         {
-            safeThis->proc.installPiano();
-            safeThis->say ("Download del pianoforte iniziato. Annuncio l'avanzamento ogni 10 per cento.");
+            safeThis->proc.installPiano (piano);
+            safeThis->say ("Download di " + juce::String (juce::CharPointer_UTF8 (SampleLibrary::source (piano).spoken))
+                           + " iniziato. Annuncio l'avanzamento ogni 10 per cento.");
             safeThis->updateButtons();
             safeThis->repaint();
         }
@@ -706,7 +744,7 @@ void RikyPanel::setupAccessibility()
     setDescription (juce::CharPointer_UTF8 ("Pianoforte per Riky Mercenati. Tab passa da un gruppo all'altro, F1 elenca i comandi da tastiera."));
     struct T { juce::Component* c; const char* title; const char* help; };
     const T items[] = {
-        { &installBtn, "Installa il pianoforte", "Scarica i campioni del Maestro Concert Grand dal repository ufficiale, circa 256 megabyte, una volta sola." },
+        { &installBtn, "Installa un pianoforte", "Chiede quale pianoforte: Maestro Concert Grand, 256 megabyte, oppure Yamaha C5 Accurate-Salamander, 1,7 gigabyte. Uno gia' installato si carica subito. Durante il download, ferma: la volta dopo riprende." },
         { &libraryBtn, "Libreria degli strumenti", "Strumenti recenti, cartella Musica Riky Piano Man, altro file SFZ. Scorciatoia: Ctrl L." },
         { &panicBtn,   "Panic, spegne tutte le note", "Scorciatoia: Esc." },
         { &demoBtn,    "Demo, suona Riky's Theme", "Brano originale scritto per questo pianoforte. Scorciatoia: lettera D." },
@@ -771,11 +809,12 @@ juce::String RikyPanel::statusText (bool full) const
     const auto st = proc.engine.status();
     const auto ls = proc.library.state();
     if (ls == LibState::downloading) t << "Download " << juce::roundToInt (proc.library.progress() * 100.f) << "%. ";
+    else if (ls == LibState::verifying) t << "Controllo del file. ";
     else if (ls == LibState::extracting) t << "Installazione file. ";
     if (st == Status::ready && info != nullptr) t << "Pronto: " << info->name << ". ";
     else if (st == Status::loading) t << "Caricamento. ";
     else if (st == Status::error) t << "Errore: " << proc.engine.errorText().toLowerCase() << ". ";
-    else if (ls != LibState::downloading && ls != LibState::extracting) t << "Non installato, Invio per scaricare. ";
+    else if (! proc.libraryBusy()) t << "Non installato, Invio per scaricare. ";
     if (ls == LibState::failed && st != Status::ready) t << "Download fallito: " << proc.library.errorText().toLowerCase() << ". ";
     if (full && st == Status::ready && info != nullptr)
     {
@@ -825,7 +864,8 @@ void RikyPanel::announceChanges()
     if (const int ls = (int) proc.library.state(); ls != saidLib)
     {
         saidLib = ls;
-        if ((LibState) ls == LibState::extracting) say ("Download finito, installazione");
+        if ((LibState) ls == LibState::verifying) say ("Download finito, controllo del file");
+        else if ((LibState) ls == LibState::extracting) say ("Installazione dei file");
         else if ((LibState) ls == LibState::failed) say ("Download fallito: " + proc.library.errorText().toLowerCase());
         saidProgress = -1;
     }
@@ -984,7 +1024,7 @@ void RikyPanel::runCommand (const juce::String& typed)
     else if (is ({ "stato", "info", "i" })) reply = statusText (true) + " " + songText();
     else if (is ({ "aiuto", "help", "?", "h" }))
         reply = juce::CharPointer_UTF8 ("Comandi: suona, ferma, registra, demo, esporta, esporta wav, salva, apri, stato, tempo 90, metronomo, "
-                                        "conteggio 0 1 2, volume -6, trasponi 2, accorda 10, diapason 432, panic, installa, audio, guida. "
+                                        "conteggio 0 1 2, volume -6, trasponi 2, accorda 10, diapason 432, panic, installa, installa c5, carica c5, carica maestro, audio, guida. "
                                         "Suono: preset 4, preset felt, preset +, elenco, modifica, piano, feltro 40, attacco 20, nastro 30, fruscio 0, "
                                         "strato si, arpeggio si, compressore no, split 60, salva preset nome");
     else if (is ({ "guida" })) { openGuide(); reply = "Guida aperta nell'editor di testo"; }
@@ -1027,7 +1067,23 @@ void RikyPanel::runCommand (const juce::String& typed)
         reply = "Diapason " + italianChoices (id::a4ref)[(int) proc.state.getRawParameterValue (id::a4ref)->load()];
     }
     else if (is ({ "panic", "panico" })) { panicBtn.triggerClick(); reply = "Panic: note spente"; }
-    else if (is ({ "installa", "install" })) { askInstall(); reply = "Installa: finestra di conferma"; }
+    else if (is ({ "installa", "install" }))
+    {
+        const int pn = arg.isEmpty() ? -1 : (arg == "c5" || arg == "salamander" || arg == "yamaha") ? (int) SampleLibrary::salamander : (int) SampleLibrary::maestro;
+        askInstall (pn);
+        reply = "Installa: finestra di conferma";
+    }
+    else if (is ({ "carica", "maestro", "c5", "salamander" }))
+    {
+        const auto what = w == "carica" ? arg : w;
+        const int pn = (what == "c5" || what == "salamander" || what == "yamaha") ? (int) SampleLibrary::salamander : (int) SampleLibrary::maestro;
+        if (const auto f = SampleLibrary::installed (pn); f.existsAsFile())
+        {
+            proc.loadPiano (f);
+            reply = "Carico " + juce::String (juce::CharPointer_UTF8 (SampleLibrary::source (pn).spoken));
+        }
+        else reply = juce::String (juce::CharPointer_UTF8 (SampleLibrary::source (pn).spoken)) + " non installato. Scrivi installa " + (pn == SampleLibrary::salamander ? "c5" : "maestro");
+    }
     else if (is ({ "libreria" })) { showLibraryMenu(); reply = "Libreria: menu aperto"; }
     else if (is ({ "audio", "midi", "scheda" }))
     {
@@ -1241,7 +1297,7 @@ void RikyPanel::updateTransport()
 void RikyPanel::updateButtons()
 {
     const auto ls = proc.library.state();
-    const bool busy = ls == LibState::downloading || ls == LibState::extracting;
+    const bool busy = proc.libraryBusy();
     const bool ready = proc.engine.status() == Status::ready || proc.engine.status() == Status::loading;
     installBtn.setButtonText (busy ? "CANCEL" : ready ? "RE-INSTALL" : "INSTALL");
     installBtn.getProperties().set ("led", ! ready);
@@ -1368,14 +1424,20 @@ void RikyPanel::showLibraryMenu()
     m.addSeparator();
     m.addItem (10001, "OPEN ANOTHER SFZ FILE...");
     m.addItem (10002, "SHOW LIBRARY FOLDER");
-    m.addItem (10003, "MAESTRO CONCERT GRAND: DOWNLOAD...");
+    m.addItem (10003, SampleLibrary::installed (SampleLibrary::maestro).existsAsFile() ? "MAESTRO CONCERT GRAND (INSTALLED)" : "MAESTRO CONCERT GRAND: DOWNLOAD 256 MB...");
+    m.addItem (10004, SampleLibrary::installed (SampleLibrary::salamander).existsAsFile() ? "YAMAHA C5 ACCURATE-SALAMANDER (INSTALLED)" : "YAMAHA C5 ACCURATE-SALAMANDER: DOWNLOAD 1.7 GB...");
     juce::Component::SafePointer<RikyPanel> safeThis (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&libraryBtn), [safeThis, files] (int r)
     {
         if (safeThis == nullptr || r == 0) return;
         if (r == 10001) safeThis->chooseFile();
         else if (r == 10002) { SampleLibrary::baseFolder().createDirectory(); SampleLibrary::baseFolder().startAsProcess(); }
-        else if (r == 10003) safeThis->askInstall();
+        else if (r == 10003 || r == 10004)
+        {
+            const int pn = r == 10004 ? SampleLibrary::salamander : SampleLibrary::maestro;
+            if (const auto f = SampleLibrary::installed (pn); f.existsAsFile()) safeThis->proc.loadPiano (f);
+            else safeThis->askInstall (pn);
+        }
         else if (r > 0 && r <= (int) files.size()) safeThis->proc.loadPiano (files[(size_t) r - 1]);
     });
 }
@@ -1504,10 +1566,11 @@ void RikyPanel::paintDisplay (juce::Graphics& g)
     const auto in = d.reduced (14.f, 9.f);
     const auto st = proc.engine.status();
     const auto ls = proc.library.state();
-    const bool busy = ls == LibState::downloading || ls == LibState::extracting;
+    const bool busy = proc.libraryBusy();
 
     juce::String title;
-    if (busy) title = ls == LibState::downloading ? "DOWNLOADING  " + juce::String (juce::roundToInt (proc.library.progress() * 100.f)) + "%" : "INSTALLING...";
+    if (busy) title = ls == LibState::downloading ? "DOWNLOADING  " + juce::String (juce::roundToInt (proc.library.progress() * 100.f)) + "%"
+                    : ls == LibState::verifying ? juce::String ("CHECKING FILE...") : juce::String ("INSTALLING...");
     else if (st == Status::ready) title = info != nullptr ? info->name.toUpperCase() : juce::String ("READY");
     else if (st == Status::loading) title = "LOADING PIANO...";
     else if (st == Status::error) title = "PIANO NOT LOADED";
@@ -1541,18 +1604,21 @@ void RikyPanel::paintDisplay (juce::Graphics& g)
         const auto bar = row2.withHeight (8.f).translated (0.f, 4.f);
         g.setColour (C::ledOff); g.fillRoundedRectangle (bar, 2.f);
         g.setColour (C::ledBlue); g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * proc.library.progress()), 2.f);
-        line (row3, { { "FROM", "GITHUB / SFZINSTRUMENTS" }, { "MB", juce::String (proc.library.bytesDone() / 1048576) + " / 256" } });
+        const auto& src = SampleLibrary::source (proc.library.installing());
+        line (row3, { { "FROM", src.from }, { "MB", juce::String (proc.library.bytesDone() / 1048576) + " / " + juce::String (src.bytes / 1048576) } });
     }
     else if (ls == LibState::failed && st != Status::ready)
         line (row2, { { "ERROR", proc.library.errorText().toUpperCase() } });
     else if (st == Status::error)
         line (row2, { { "ERROR", proc.engine.errorText() }, { "FILE", proc.engine.currentFile().getFileName().toUpperCase() } });
     else if (st == Status::empty)
-        line (row2, { { "", "CLICK INSTALL  -  256 MB FROM GITHUB, ONE TIME ONLY" } });
+        line (row2, { { "", "CLICK INSTALL  -  MAESTRO 256 MB OR YAMAHA C5 1.7 GB, ONE TIME ONLY" } });
     else if (info != nullptr && (proc.getCurrentProgram() > 0 || proc.presetEdited()))
         line (row2, { { "PRESET", juce::String (proc.getCurrentProgram() + 1) + " " + presets::name (proc.getCurrentProgram()) + (proc.presetEdited() ? " *" : "") } });
     else if (info != nullptr && info->name.containsIgnoreCase ("Maestro Concert Grand"))
         line (row2, { { "YAMAHA CF-3", "SAMPLED BY MATS HELGESSON 2003" }, { "SFZ", "KINWIE" } });
+    else if (info != nullptr && info->file.getFullPathName().containsIgnoreCase ("Salamander"))
+        line (row2, { { "YAMAHA C5", "SALAMANDER BY ALEXANDER HOLM" }, { "REMASTER", "C. YAMAUCHI" } });
     else if (info != nullptr)
         line (row2, { { "SFZ", info->file.getFileName().toUpperCase() }, { "IN", info->file.getParentDirectory().getFileName().toUpperCase() } });
 
@@ -1821,6 +1887,7 @@ void RikyPanel::updateLcd()
     juce::String t;
     const auto ls = proc.library.state();
     if (ls == LibState::downloading) t = "DOWNLOAD " + juce::String (juce::roundToInt (proc.library.progress() * 100.f)) + "%";
+    else if (ls == LibState::verifying) t = "CHECKING";
     else if (ls == LibState::extracting) t = "INSTALLING";
     else if (proc.engine.status() == Status::loading) t = "LOADING";
     else if (proc.engine.status() == Status::error) t = "ERROR - " + proc.engine.errorText();

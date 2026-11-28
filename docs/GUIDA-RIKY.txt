@@ -33,6 +33,19 @@ Alla fine il lettore di schermo dice "Pianoforte pronto: Maestro Concert Grand".
 I campioni vanno nella cartella Musica, sottocartella Riky Piano Man.
 
 
+IL SECONDO PIANOFORTE: YAMAHA C5
+
+Oltre al Maestro (uno Yamaha CF-3 da concerto) si puo' installare un Yamaha C5, un mezzacoda di 2 metri dal suono piu' brillante.
+E' l'Accurate-Salamander: registrazioni di Alexander Holm, rimesse a posto nota per nota da Chisato Yamauchi.
+Premi Installa: la finestra chiede quale pianoforte. Scegli Yamaha C5, poi Scarica.
+Sono circa 1,7 gigabyte: con una connessione normale ci vogliono da 5 a 20 minuti. Servono circa 4 gigabyte liberi sul disco.
+Alla fine il file viene controllato (impronta MD5) e poi installato: il lettore di schermo dice "Download finito, controllo del file", poi "Installazione dei file".
+Se il download si interrompe, o se premi di nuovo Installa durante il download, si ferma: la volta dopo Installa riprende da dove era arrivato.
+Per passare da un pianoforte all'altro: nel campo Comando scrivi carica c5 oppure carica maestro.
+Oppure premi Installa e scegli il pianoforte: se e' gia' installato si carica subito.
+I preset funzionano con tutti e due i pianoforti. Sono stati tarati sul Maestro: sul C5 suonano piu' brillanti.
+
+
 BARRA BRAILLE (Humanware Brailliant BI 40X)
 
 La Brailliant BI 40X funziona con NVDA, JAWS (dalla versione 2021 il driver e' gia' incluso) e Assistente vocale su Windows, via USB o Bluetooth, e con VoiceOver sul Mac.
@@ -65,7 +78,8 @@ trasponi 2: trasposizione in semitoni. trasponi 0 la toglie.
 accorda 10: accordatura fine in centesimi.
 diapason 432 oppure diapason 440.
 panic: spegne tutte le note.
-installa: scarica il pianoforte.
+installa: scarica un pianoforte (la finestra chiede quale). installa c5: il Yamaha C5. installa maestro: il Maestro.
+carica c5, carica maestro: passa all'altro pianoforte, se e' installato.
 audio: apre la finestra Audio e MIDI (scheda audio, ingressi MIDI).
 guida: apre questa guida.
 aiuto: elenco dei comandi.
@@ -231,6 +245,7 @@ CREDITI
 Campioni: Maestro Concert Grand, Mats Helgesson 2003. Set gratuito, non si puo' vendere.
 Conversione SFZ: kinwie, sfzinstruments su GitHub.
 Motore: sfizz. Codifica MP3: LAME.
+Yamaha C5: Salamander Grand Piano di Alexander Holm, remaster Accurate-Salamander V6.2 di Chisato Yamauchi. Licenza Creative Commons Attribuzione 3.0.
 Preset Character Pianos: imitazioni del colore delle Performance di Yamaha Montage, fatte partendo dal Maestro. Nessun campione Yamaha.
 Suoni del secondo strato: scritti per Riky Piano Man con gli oscillatori di sfizz.
 Grafica e progetto: MBStudio91.
