@@ -24,7 +24,9 @@ const PianoSource& SampleLibrary::source (int piano)
           "GITHUB / SFZINSTRUMENTS", "Maestro Concert Grand", "", 268000000, "*.flac", 800,
           "Campioni di Mats Helgesson, 2003, file SFZ di Kinwie. Non si possono modificare, ridistribuire o vendere." },
         { "YAMAHA C5 ACCURATE-SALAMANDER", "Yamaha C5, Accurate-Salamander Grand Piano",
-          "https://archive.org/download/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/AccurateSalamanderGrandPianoV6.2_48khz24bit.zip",
+          "https://archive.org/download/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/AccurateSalamanderGrandPianoV6.2_48khz24bit.zip"
+          "|https://ia801908.us.archive.org/0/items/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/AccurateSalamanderGrandPianoV6.2_48khz24bit.zip"
+          "|https://ia601908.us.archive.org/0/items/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/AccurateSalamanderGrandPianoV6.2_48khz24bit.zip",
           "ARCHIVE.ORG / ACCURATE-SALAMANDER", "Yamaha C5 Accurate-Salamander", "57908cac90aa3082a5e1b6e16648cb10", 1658825437, "*.wav", 600,
           "Salamander Grand Piano di Alexander Holm (Yamaha C5), remaster Accurate-Salamander V6.2 di Chisato Yamauchi, "
           "48 kHz 24 bit, 16 dinamiche. Licenza Creative Commons Attribuzione 3.0." },
@@ -229,24 +231,35 @@ void SampleLibrary::run()
     const auto part = base.getChildFile (juce::String (src.folder) + ".zip.part");
     const auto zipFile = base.getChildFile (juce::String (src.folder) + ".zip");
     zipFile.deleteFile();
-    juce::URL url (src.url);
     // solo per le prove automatiche: un archivio locale al posto del server
     const auto testZip = juce::SystemStats::getEnvironmentVariable ("RIKY_TEST_ARCHIVE", {});
-    if (testZip.isNotEmpty()) { url = juce::URL (juce::File (testZip)); part.deleteFile(); }
+    juce::StringArray urls;
+    urls.addTokens (src.url, "|", {});
+    if (testZip.isNotEmpty()) { urls = { juce::URL (juce::File (testZip)).toString (false) }; part.deleteFile(); }
     juce::int64 have = part.existsAsFile() ? part.getSize() : 0;
     int status = 0;
-    juce::StringPairArray headers;
-    const auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                             .withConnectionTimeoutMs (30000)
-                             .withNumRedirectsToFollow (8)
-                             .withStatusCode (&status)
-                             .withResponseHeaders (&headers)
-                             .withExtraHeaders (have > 0 ? "Range: bytes=" + juce::String (have) + "-" : juce::String());
-    auto in = url.createInputStream (options);
-    if (in == nullptr) { fail ("NO CONNECTION TO " + juce::String (src.from).upToFirstOccurrenceOf (" ", false, false)); return; }
+    std::unique_ptr<juce::InputStream> in;
+    juce::String lastProblem = "NO CONNECTION TO " + juce::String (src.from).upToFirstOccurrenceOf (" ", false, false);
+    for (auto& u : urls)
+    {
+        if (threadShouldExit()) { fail ("CANCELLED"); return; }
+        status = 0;
+        juce::StringPairArray headers;
+        const auto url = testZip.isNotEmpty() ? juce::URL (juce::File (testZip)) : juce::URL (u);
+        const auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
+                                 .withConnectionTimeoutMs (30000)
+                                 .withNumRedirectsToFollow (8)
+                                 .withStatusCode (&status)
+                                 .withResponseHeaders (&headers)
+                                 .withExtraHeaders (have > 0 ? "Range: bytes=" + juce::String (have) + "-" : juce::String());
+        in = url.createInputStream (options);
+        if (in != nullptr && (status == 0 || status == 200 || status == 206 || status == 416)) break;
+        if (in != nullptr) lastProblem = "SERVER ANSWERED " + juce::String (status);
+        in.reset();
+    }
+    if (in == nullptr) { fail (lastProblem); return; }
     if (have > 0 && status == 200) { part.deleteFile(); have = 0; }          // il server ricomincia da capo
     else if (have > 0 && status == 416) { have = part.getSize(); }           // già tutto scaricato
-    if (status != 0 && status != 200 && status != 206 && status != 416) { fail ("SERVER ANSWERED " + juce::String (status)); return; }
     const auto streamLen = in->getTotalLength();
     const auto total = streamLen > 0 ? streamLen + (status == 206 ? have : 0) : src.bytes;
     bytes.store (have);

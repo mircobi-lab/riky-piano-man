@@ -16,7 +16,7 @@ struct PianoSource
 {
     const char* name;            // nome breve (display, cartella)
     const char* spoken;          // per il lettore di schermo
-    const char* url;             // archivio ZIP
+    const char* url;             // archivio ZIP; più indirizzi separati da | (si prova il successivo se uno non risponde)
     const char* from;            // da dove (display)
     const char* folder;          // cartella in Musica/Riky Piano Man
     const char* md5;             // impronta dell'archivio (vuota se il server non la garantisce)

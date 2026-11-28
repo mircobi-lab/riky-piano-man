@@ -48,9 +48,14 @@ jobs:
           key: accurate-salamander-v6.2-57908cac90aa3082a5e1b6e16648cb10
       - name: Scarica e controlla l'archivio del Yamaha C5
         run: |
+          ITEM=httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander
+          FILE=AccurateSalamanderGrandPianoV6.2_48khz24bit.zip
           if [ ! -f salamander.zip ] || ! echo "57908cac90aa3082a5e1b6e16648cb10  salamander.zip" | md5sum -c --status; then
-            curl -fL --retry 5 --retry-delay 10 -C - -o salamander.zip \
-              "https://archive.org/download/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/AccurateSalamanderGrandPianoV6.2_48khz24bit.zip"
+            for U in "https://archive.org/download/$ITEM/$FILE" "https://ia801908.us.archive.org/0/items/$ITEM/$FILE" "https://ia601908.us.archive.org/0/items/$ITEM/$FILE"; do
+              echo "== $U"
+              curl -sS -I -L --max-time 60 -A "Riky Piano Man" "$U" | grep -iE "^HTTP|^location|^content-length" || true
+              if curl -fL --retry 3 --retry-delay 10 -C - -A "Riky Piano Man" -o salamander.zip "$U"; then break; fi
+            done
           fi
           ls -l salamander.zip
           echo "57908cac90aa3082a5e1b6e16648cb10  salamander.zip" | md5sum -c
