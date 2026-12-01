@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "LcdFont.h"
 #include "ScreenReader.h"
+#include "MBStudioAccess.h"
 #include <BinaryData.h>
 
 namespace ui = mbstudio::ui;
@@ -474,7 +475,7 @@ RikyPanel::Ctl& RikyPanel::add (Kind kind, const char* pid, const juce::String& 
             c->slider.setMouseDragSensitivity (200);
             if (param != nullptr) c->slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
             if (p == id::tone || p == id::tune || p == id::transpose) c->slider.getProperties().set ("bipolar", true);
-            c->sa = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.state, pid, c->slider);
+            c->sa = mbstudio::ui::attach<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.state, pid, c->slider);
             // valore letto dal lettore di schermo (dopo l'attachment, che imposta il suo)
             c->slider.textFromValueFunction = [p] (double v) { return accessibleValue (p, (float) v); };
             c->slider.onValueChange = show;
@@ -483,13 +484,13 @@ RikyPanel::Ctl& RikyPanel::add (Kind kind, const char* pid, const juce::String& 
         case Kind::combo:
             if (const auto it = italianChoices (pid); ! it.isEmpty()) c->combo.addItemList (it, 1);
             else if (auto* ch = dynamic_cast<juce::AudioParameterChoice*> (param)) c->combo.addItemList (ch->choices, 1);
-            c->ca = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.state, pid, c->combo);
+            c->ca = mbstudio::ui::attach<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.state, pid, c->combo);
             c->combo.onChange = show;
             break;
         case Kind::toggle:
             c->button.setButtonText (label);
             c->button.setClickingTogglesState (true);
-            c->ba = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.state, pid, c->button);
+            c->ba = mbstudio::ui::attach<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.state, pid, c->button);
             c->button.onClick = show;
             break;
     }
@@ -2010,6 +2011,10 @@ RikyEditor::RikyEditor (RikyProcessor& p) : AudioProcessorEditor (p), proc (p), 
     getConstrainer()->setFixedAspectRatio ((double) RikyPanel::baseW / RikyPanel::baseH);
     setResizeLimits (RikyPanel::baseW / 2, RikyPanel::baseH / 2, RikyPanel::baseW * 2, RikyPanel::baseH * 2);
     setSize (RikyPanel::baseW, RikyPanel::baseH);
+
+    // regole Apple: menu standard nell'app Standalone del Mac (VoiceOver e Tab sono già curati qui sopra,
+    // quindi niente makeAccessible, che cambierebbe l'ordine e il comportamento del fuoco)
+    mbstudio::ui::installStandaloneMenu ("https://github.com/mircobi-lab/riky-piano-man#readme");
 }
 
 RikyEditor::~RikyEditor() { setLookAndFeel (nullptr); }
