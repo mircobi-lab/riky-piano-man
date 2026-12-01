@@ -20,15 +20,15 @@ namespace colours
     inline const juce::Colour chassisTop    { 0xff151617 };
     inline const juce::Colour chassisBottom { 0xff0a0a0b };
     inline const juce::Colour recess        { 0xff050506 };   // vani incassati (schermo, slot dei fader, campi)
-    inline const juce::Colour recessEdge    { 0xff26282b };   // bordo chiaro in basso dei vani
+    inline juce::Colour recessEdge    { 0xff26282b };   // bordo chiaro in basso dei vani
     inline const juce::Colour key           { 0xff121314 };   // tasti in gomma
     inline const juce::Colour keyTop        { 0xff1e1f21 };
-    inline const juce::Colour keyEdge       { 0xff34363a };
-    inline const juce::Colour engrave       { 0xff1f2023 };   // linee incise tra le sezioni
+    inline juce::Colour keyEdge       { 0xff34363a };
+    inline juce::Colour engrave       { 0xff1f2023 };   // linee incise tra le sezioni
     // stampa
     inline const juce::Colour print         { 0xfff3f3f1 };   // scritte principali
-    inline const juce::Colour printDim      { 0xff9b9da2 };   // scritte secondarie
-    inline const juce::Colour tick          { 0xffb9bbbf };   // tacche delle scale
+    inline juce::Colour printDim      { 0xff9b9da2 };   // scritte secondarie
+    inline juce::Colour tick          { 0xffb9bbbf };   // tacche delle scale
     inline const juce::Colour chip          { 0xfff3f3f1 };   // chip invertito
     inline const juce::Colour chipText      { 0xff0b0b0c };
     // LED
@@ -37,6 +37,17 @@ namespace colours
     inline const juce::Colour ledAmber      { 0xffffb020 };   // attenzione
     inline const juce::Colour ledRed        { 0xffff3b30 };   // registrazione / errore / colpo
     inline const juce::Colour ledOff        { 0xff1b1d1f };
+
+    // "Aumenta contrasto" del sistema (HIG Accessibility): scritte secondarie verso il bianco, bordi e linee incise
+    // più chiari. Solo i colori qui sopra senza const cambiano; il resto del telaio resta com'è.
+    inline void setIncreasedContrast (bool on)
+    {
+        recessEdge = juce::Colour (on ? 0xff5a5d63u : 0xff26282bu);
+        keyEdge    = juce::Colour (on ? 0xff7a7d84u : 0xff34363au);
+        engrave    = juce::Colour (on ? 0xff4a4d52u : 0xff1f2023u);
+        printDim   = juce::Colour (on ? 0xffd6d8dcu : 0xff9b9da2u);
+        tick       = juce::Colour (on ? 0xffe4e5e8u : 0xffb9bbbfu);
+    }
 }
 
 struct Fonts

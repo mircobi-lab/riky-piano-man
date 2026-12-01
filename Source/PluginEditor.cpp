@@ -435,12 +435,51 @@ RikyPanel::RikyPanel (RikyProcessor& p)
     saidSeq = (int) proc.sequencer.state();
     saidSwitch = proc.engine.currentSwitch();
     lastSongName = proc.sequencer.name();
+    readSystemSettings();
+    juce::Desktop::getInstance().addFocusChangeListener (this);
+    // un clic del mouse nasconde l'anello di fuoco, un tasto lo rimostra (come il Mac con l'accesso completo da tastiera)
+    struct MouseWatch final : juce::MouseListener
+    {
+        explicit MouseWatch (RikyPanel& o) : owner (o) {}
+        void mouseDown (const juce::MouseEvent&) override { if (owner.keyboardNav) { owner.keyboardNav = false; owner.repaint(); } }
+        RikyPanel& owner;
+    };
+    mouseWatch = std::make_unique<MouseWatch> (*this);
+    juce::Desktop::getInstance().addGlobalMouseListener (mouseWatch.get());
     startTimerHz (30);
+}
+
+void RikyPanel::readSystemSettings()
+{
+    const auto now = SystemAccessibility::read();
+    if (now.increaseContrast != sysA11y.increaseContrast || now.reduceMotion != sysA11y.reduceMotion || sysTicks == 0)
+    {
+        sysA11y = now;
+        ui::colours::setIncreasedContrast (now.increaseContrast);
+        if (now.reduceMotion) { lcdOffset = 0; lcdTicks = 0; }
+        repaint();
+        keyboard.repaint();
+    }
+}
+
+void RikyPanel::paintOverChildren (juce::Graphics& g)
+{
+    if (! keyboardNav) return;
+    auto* f = juce::Component::getCurrentlyFocusedComponent();
+    if (f == nullptr || f == this || ! isParentOf (f) || ! f->isShowing() || f == &keyboard) return;
+    if (dynamic_cast<A11yText*> (f) != nullptr) return;   // i testi focalizzabili disegnano già il loro anello
+    const auto r = getLocalArea (f, f->getLocalBounds()).toFloat().expanded (3.f);
+    g.setColour (C::ledBlue.withAlpha (.25f));
+    g.drawRoundedRectangle (r.expanded (1.5f), 5.f, 3.f);   // alone del LED
+    g.setColour (C::ledBlue);
+    g.drawRoundedRectangle (r, 4.f, 2.f);
 }
 
 RikyPanel::~RikyPanel()
 {
     stopTimer();
+    juce::Desktop::getInstance().removeFocusChangeListener (this);
+    if (mouseWatch != nullptr) juce::Desktop::getInstance().removeGlobalMouseListener (mouseWatch.get());
     proc.onStatusChanged = nullptr;
     for (auto& c : ctls) { c->sa.reset(); c->ca.reset(); c->ba.reset(); }
 }
@@ -1028,7 +1067,7 @@ void RikyPanel::runCommand (const juce::String& typed)
         if (arg.containsOnly ("0123456789") && arg.isNotEmpty()) setParam (id::split, juce::jlimit (24.f, 96.f, (float) arg.getIntValue()));
         reply = "Split " + accessibleValue (id::split, proc.state.getRawParameterValue (id::split)->load());
     }
-    else if (is ({ "apri", "open", "carica" })) { loadMidi(); reply = "Apri: finestra del sistema"; }
+    else if (is ({ "apri", "open" }) || (w == "carica" && arg.isEmpty())) { loadMidi(); reply = "Apri: finestra del sistema"; }
     else if (is ({ "stato", "info", "i" })) reply = statusText (true) + " " + songText();
     else if (is ({ "aiuto", "help", "?", "h" }))
         reply = juce::CharPointer_UTF8 ("Comandi: suona, ferma, registra, demo, esporta, esporta wav, salva, apri, stato, tempo 90, metronomo, "
@@ -1134,7 +1173,11 @@ void RikyPanel::learnFocused (bool forget)
 {
     auto* focused = juce::Component::getCurrentlyFocusedComponent();
     const auto pid = mbstudio::midi::taggedParam (focused);
+   #if JUCE_MAC
+    if (pid.isEmpty()) { say ("Seleziona prima con Tab un controllo, poi premi Comando K."); return; }
+   #else
     if (pid.isEmpty()) { say ("Seleziona prima con Tab un controllo, poi premi Ctrl M."); return; }
+   #endif
     const auto title = focused->getTitle().isNotEmpty() ? focused->getTitle() : proc.midiMap.paramName (pid);
     if (forget) { proc.midiMap.forget (pid); say ("Assegnazione tolta: " + title + "."); return; }
     proc.midiMap.startLearn (pid);
@@ -1148,6 +1191,7 @@ bool RikyPanel::keyPressed (const juce::KeyPress& k)
     const bool cmd = mods.isCommandDown();
     const bool shift = mods.isShiftDown();
     const int code = k.getKeyCode();
+    if (! keyboardNav) { keyboardNav = true; repaint(); }   // da qui l'anello di fuoco si vede
     if (const auto log = juce::SystemStats::getEnvironmentVariable ("RIKY_A11Y_LOG", {}); log.isNotEmpty())
         juce::File (log).appendText ("[tasto " + k.getTextDescription() + "]\n");
     auto letter = [&] (char c) { return ! cmd && ! mods.isAltDown() && (code == c || code == c + 32); };
@@ -1202,7 +1246,12 @@ bool RikyPanel::keyPressed (const juce::KeyPress& k)
     if (cmd && (code == 'S' || code == 's')) { saveMidi(); return true; }
     if (cmd && (code == 'E' || code == 'e')) { quickExport (shift ? Exporter::Format::wav24 : Exporter::Format::mp3_320); return true; }
     if (cmd && (code == 'L' || code == 'l')) { showLibraryMenu(); return true; }
+   #if JUCE_MAC
+    // sul Mac Comando M è "Riduci a icona" in tutte le app: il MIDI learn passa a Comando K
+    if (cmd && (code == 'K' || code == 'k')) { learnFocused (shift); return true; }
+   #else
     if (cmd && (code == 'M' || code == 'm')) { learnFocused (shift); return true; }
+   #endif
     if (cmd && ch == ',' && proc.showAudioSettings) { proc.showAudioSettings(); return true; }
     return false;
 }
@@ -1469,7 +1518,7 @@ void RikyKeyboard::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<f
     if (note % 12 == 0)
     {
         g.setColour (juce::Colour (0xff3a3c40));
-        g.setFont (mbstudio::ui::Fonts::label (10.f));
+        g.setFont (mbstudio::ui::Fonts::label (11.f));
         g.drawText ("C" + juce::String (note / 12 - 1), area.withTrimmedTop (area.getHeight() - 16.f), juce::Justification::centred, false);
     }
 }
@@ -1678,7 +1727,7 @@ void RikyPanel::paintDisplay (juce::Graphics& g)
     ui::paintLed (g, { d.getRight() - 14.f, d.getY() + 12.f }, 3.5f, stateLed,
                   st == Status::ready ? juce::jmax (.35f, juce::jmin (1.f, proc.outputLevel() * 3.f)) : 1.f);
     ui::paintPrinted (g, { d.getRight() - 120.f, d.getY() + 8.f, 98.f, 14.f }, st == Status::ready ? "CLICK = MENU" : "", 11.f,
-                      juce::Justification::centredRight, C::printDim.withAlpha (.6f));
+                      juce::Justification::centredRight, C::printDim);
     if (dragOver)
     {
         g.setColour (C::ledAmber.withAlpha (.8f));
@@ -1705,8 +1754,8 @@ void RikyPanel::paintTemperament (juce::Graphics& g)
         g.setColour (t == 0 ? C::ledOff : (std::abs (dev) > 12.f ? C::ledAmber : C::ledGreen));
         g.fillRect (bar);
         g.setColour (n == key ? C::print : C::printDim);
-        g.setFont (ui::Fonts::label (9.5f));
-        g.drawText (noteName (n), juce::Rectangle<float> (r.getX() + n * w, r.getY() + 24.f, w, 10.f), juce::Justification::centred, false);
+        g.setFont (ui::Fonts::label (11.f));
+        g.drawText (noteName (n), juce::Rectangle<float> (r.getX() + n * w, r.getY() + 22.f, w, 13.f), juce::Justification::centred, false);
     }
 }
 
@@ -1807,14 +1856,14 @@ void RikyPanel::paint (juce::Graphics& g)
         if (c->kind == Kind::knob)
         {
             const bool off = c->slot >= 0 && ! c->slider.isEnabled();
-            ui::paintPrinted (g, cell.withHeight (14.f).expanded (2.f, 0.f), c->label, c->label.length() > 9 ? 10.f : 12.f, juce::Justification::centred,
+            ui::paintPrinted (g, cell.withHeight (14.f).expanded (2.f, 0.f), c->label, c->label.length() > 9 ? 11.f : 12.f, juce::Justification::centred,
                               off ? C::printDim.withAlpha (.5f) : C::print);
             if (! off)
                 ui::paintPrinted (g, { cell.getX() - 8.f, cell.getY() + 70.f, cell.getWidth() + 16.f, 14.f },
                                   formatValue (c->pid, (float) c->slider.getValue()), 11.f, juce::Justification::centred, C::printDim);
             if (c->slot >= 0 && ! off && info != nullptr)
                 ui::paintPrinted (g, { cell.getX(), (float) row2Y + 6.f, cell.getWidth(), 14.f },
-                                  "CC " + juce::String (info->controls[(size_t) c->slot].cc), 10.f, juce::Justification::centred, C::printDim.withAlpha (.7f));
+                                  "CC " + juce::String (info->controls[(size_t) c->slot].cc), 11.f, juce::Justification::centred, C::printDim);
         }
         else if (c->kind == Kind::combo && c->group == &gSeq)
         {
@@ -1845,18 +1894,18 @@ void RikyPanel::paint (juce::Graphics& g)
                           juce::Justification::centredLeft, C::printDim);
         juce::ignoreUnused (pi);
         if (info != nullptr && ! info->feltAvailable)
-            ui::paintPrinted (g, { 246.f, (float) row2Y + 6.f, 128.f, 14.f }, "FELT: SFZ HAS OWN FILTER", 9.f, juce::Justification::centredLeft, C::printDim);
+            ui::paintPrinted (g, { 246.f, (float) row2Y + 6.f, 128.f, 14.f }, "OWN FILTER: NO FELT", 11.f, juce::Justification::centredLeft, C::printDim);
         else
-            ui::paintPrinted (g, { 246.f, (float) row2Y + 6.f, 128.f, 14.f }, "PER NOTE, FOLLOWS VELOCITY", 9.f, juce::Justification::centredLeft, C::printDim);
-        ui::paintPrinted (g, { 394.f, (float) row2Y + 6.f, 384.f, 14.f }, "LOW SHELF 120 HZ  -  TWO PEAKS  -  HIGH SHELF 6 KHZ", 10.f, juce::Justification::centredLeft, C::printDim);
-        ui::paintPrinted (g, { 946.f, (float) row2Y + 6.f, 128.f, 14.f }, "NOISE FOLLOWS THE SOUND", 9.f, juce::Justification::centredLeft, C::printDim);
+            ui::paintPrinted (g, { 246.f, (float) row2Y + 6.f, 128.f, 14.f }, "FOLLOWS VELOCITY", 11.f, juce::Justification::centredLeft, C::printDim);
+        ui::paintPrinted (g, { 394.f, (float) row2Y + 6.f, 384.f, 14.f }, "LOW SHELF 120 HZ  -  TWO PEAKS  -  HIGH SHELF 6 KHZ", 11.f, juce::Justification::centredLeft, C::printDim);
+        ui::paintPrinted (g, { 946.f, (float) row2Y + 6.f, 128.f, 14.f }, "NOISE FOLLOWS SOUND", 11.f, juce::Justification::centredLeft, C::printDim);
         const auto ls = proc.layer.status();
         const bool l2 = proc.state.getRawParameterValue (id::l2On)->load() > .5f;
         juce::String lt = ! l2 ? "OFF" : ls == PianoEngine::Status::ready ? "READY" : ls == PianoEngine::Status::loading ? "LOADING..." : ls == PianoEngine::Status::error ? "ERROR" : "WAITING FOR PIANO";
         ui::paintLed (g, { 530.f, (float) cellB + 15.f }, 3.f, ls == PianoEngine::Status::ready ? C::ledGreen : C::ledAmber, l2 ? 1.f : 0.f);
         ui::paintPrinted (g, { 538.f, (float) cellB + 7.f, 112.f, 16.f }, lt, 11.f, juce::Justification::centredLeft, C::printDim);
         ui::paintPrinted (g, { 868.f, (float) cellB + 80.f, 210.f, 14.f },
-                          "TEMPO " + juce::String (juce::roundToInt (proc.state.getRawParameterValue (id::tempo)->load())) + " BPM OR HOST", 10.f,
+                          "TEMPO " + juce::String (juce::roundToInt (proc.state.getRawParameterValue (id::tempo)->load())) +  " BPM OR HOST", 11.f,
                           juce::Justification::centredLeft, C::printDim);
     }
     else
@@ -1871,7 +1920,7 @@ void RikyPanel::paint (juce::Graphics& g)
         const int poly = polyphony ((int) proc.state.getRawParameterValue (id::poly)->load());
         const int voices = proc.engine.activeVoices();
         ui::paintPrinted (g, { 246.f, (float) comboB + 36.f, 250.f, 14.f },
-                          "BOUNCE: MAX QUALITY  -  DISK STREAMING", 10.f, juce::Justification::centredLeft, C::printDim);
+                          "BOUNCE: MAX QUALITY  -  DISK STREAMING", 11.f, juce::Justification::centredLeft, C::printDim);
         // LED di occupazione delle voci
         const float x0 = 246.f, y0 = (float) comboB + 58.f, w = 250.f / 16.f;
         for (int i = 0; i < 16; ++i)
@@ -1952,15 +2001,29 @@ void RikyPanel::paintLcd (juce::Graphics& g)
 void RikyPanel::timerCallback()
 {
     updateLcd();
+    if (++sysTicks % 60 == 0) readSystemSettings();   // ogni 2 secondi
     if (lcdText.length() > lcdChars)
     {
         ++lcdTicks;
-        const bool atStart = lcdOffset == 0;
-        if ((atStart && lcdTicks >= 45) || (! atStart && lcdTicks >= 9))
+        if (sysA11y.reduceMotion)
         {
-            lcdTicks = 0;
-            lcdOffset = (lcdOffset + 1) % (lcdText.length() + 4);
-            repaint (lcdArea);
+            // Riduci movimento: niente testo che scorre, si passa a pagine di 16 caratteri ogni 2,5 secondi
+            if (lcdTicks >= 75)
+            {
+                lcdTicks = 0;
+                lcdOffset = lcdOffset + lcdChars >= lcdText.length() ? 0 : lcdOffset + lcdChars;
+                repaint (lcdArea);
+            }
+        }
+        else
+        {
+            const bool atStart = lcdOffset == 0;
+            if ((atStart && lcdTicks >= 45) || (! atStart && lcdTicks >= 9))
+            {
+                lcdTicks = 0;
+                lcdOffset = (lcdOffset + 1) % (lcdText.length() + 4);
+                repaint (lcdArea);
+            }
         }
     }
     meter.setLevel (std::pow (proc.outputLevel(), .5f));
@@ -1997,7 +2060,8 @@ void RikyPanel::timerCallback()
     }
     repaint (temperArea);
     if (panicFlash > 0) --panicFlash;
-    panicBtn.setToggleState (panicFlash > 0 && (panicFlash / 3) % 2 == 0, juce::dontSendNotification);
+    // un solo lampo di mezzo secondo, senza intermittenza (linee guida Apple: niente lampeggi ripetuti)
+    panicBtn.setToggleState (panicFlash > 0, juce::dontSendNotification);
     repaint (displayArea);
 }
 

@@ -80,16 +80,28 @@ Riky usa Windows con lettore di schermo e una barra braille Humanware Brailliant
 - **Nomi e aiuti in italiano** per ogni controllo, con valori detti per esteso ("meno 3 decibel", "100 battiti al minuto", "più 2 semitoni"). I controlli dello strumento prendono il nome scritto nel file SFZ.
 - **Gruppi e ordine di Tab** pensati per l'uso: stato del pianoforte, pagine, sequencer, poi i gruppi della pagina aperta (pianoforte: suono, pedali, controlli dello strumento, articolazioni, stanza, uscita, motore, accordatura; modifica: preset, feltro e attacco, equalizzatore, filtri, nastro, livello, compressore, secondo strato, arpeggiatore), controller MIDI. All'apertura il fuoco è sul display dello stato, che si legge come testo; anche lo stato del brano è un testo che si legge con Tab.
 - **Annunci parlati** di quello che cambia: pianoforte pronto, download ogni 10%, riproduzione, conteggio, registrazione, fine della registrazione con numero di note e durata, export ogni 25% e alla fine con nome del file e picco, articolazioni, assegnazioni MIDI.
-- **Scorciatoie**: spazio o F5 suona e ferma, R o F6 registra, S ferma, D demo, Esc panic, I o F2 legge lo stato, M metronomo, C conteggio, più e meno il tempo (Pagina su e giù di dieci), Comando O apri MIDI, Comando S salva, Comando E esporta subito in MP3 senza finestre, Comando Maiuscole E in WAV, Comando L libreria, Comando M assegna al controller MIDI il controllo che ha il fuoco.
+- **Scorciatoie**: spazio o F5 suona e ferma, R o F6 registra, S ferma, D demo, Esc panic, I o F2 legge lo stato, M metronomo, C conteggio, più e meno il tempo (Pagina su e giù di dieci), Comando O apri MIDI, Comando S salva, Comando E esporta subito in MP3 senza finestre, Comando Maiuscole E in WAV, Comando L libreria, Ctrl M su Windows (Comando K sul Mac, perché Comando M riduce la finestra) assegna al controller MIDI il controllo che ha il fuoco.
 - **Segnali sonori** che non servono lo schermo: due note che salgono quando la registrazione parte, due che scendono quando finisce, tre quando l'export è pronto, due gravi per un errore. Conteggio e metronomo a click, il primo della battuta più acuto. Non finiscono nelle registrazioni né negli export.
 - **Barra braille** (Riky usa una Humanware Brailliant BI 40X a 40 celle): testi brevi con l'informazione nelle prime celle ("Pronto: Maestro Concert Grand", "Suona 0:12 di 1:34, Riky's Theme") e un **campo Comando** in cui si scrive con la tastiera braille: `suona`, `ferma`, `registra`, `demo`, `esporta`, `stato`, `tempo 90`, `metronomo`, `conteggio 1`, `volume -6`, `trasponi 2`, `accorda 10`, `diapason 432`, `panic`, `guida`, `aiuto`, e per il suono `preset 4`, `preset felt`, `elenco`, `modifica`, `feltro 40`, `nastro 30`, `strato si`, `arpeggio si`, `split 60`, `salva preset nome`.
-- **Trasporto dal controller MIDI**: PLAY, STOP e REC funzionano con i tasti MMC (MIDI Machine Control) dei controller che li hanno, oppure si assegnano a qualsiasi tasto con Comando M sul pulsante.
+- **Trasporto dal controller MIDI**: PLAY, STOP e REC funzionano con i tasti MMC (MIDI Machine Control) dei controller che li hanno, oppure si assegnano a qualsiasi tasto con Ctrl M (Comando K sul Mac) sul pulsante.
 - **Finestre del sistema** per conferme e file, che i lettori di schermo conoscono già; pulsanti che non si spengono e LED che non lampeggiano, per non far perdere il fuoco o riempire di annunci.
-- Disposizione: il sequencer è subito sotto il display, dove si usa di più; per chi aiuta guardando lo schermo il controllo con il fuoco ha un bordo blu.
+- Disposizione: il sequencer è subito sotto il display, dove si usa di più; per chi aiuta guardando lo schermo il controllo con il fuoco ha un bordo blu di 2 punti con alone, che compare solo quando si usa la tastiera.
+
+## Sul Mac: regole Apple (Human Interface Guidelines)
+
+Il look resta quello MBStudio91. Dalle linee guida Apple sono prese le parti che rendono l'app di casa sul Mac e più leggibile per tutti:
+
+- **Barra dei menu** dell'app autonoma, in italiano: Riky Piano Man (Informazioni, Impostazioni con Comando virgola, Nascondi, Esci), File, Modifica, Vista, Brano, Finestra, Aiuto. Ogni comando ha la sua scorciatoia scritta nel menu; quelli che non servono in quel momento (salva ed esporta senza brano, copia e incolla fuori dal campo Comando) restano visibili ma spenti. Le scorciatoie del sistema (Comando Q, W, H, M, virgola) non sono toccate.
+- **Contrasto**: le scritte secondarie hanno almeno 4,5 a 1 sul telaio e nessun testo è sotto gli 11 punti. Con "Aumenta contrasto" del Mac o "Contrasto elevato" di Windows i bordi e le scritte si schiariscono da soli.
+- **Riduci movimento** (Mac) o "Mostra animazioni" spento (Windows): il display non fa scorrere i nomi lunghi ma li mostra a pagine, e il LED di PANIC resta acceso fisso invece di lampeggiare.
+- **Bersagli**: ogni controllo è grande almeno 20 per 20 punti, compreso il pulsante Opzioni della barra del titolo.
+- **Icona** sulla griglia Apple (forma di 824 su 1024 con angoli di raggio 185), generata da `icons/make_icon.py`.
+
+Per provare senza cambiare le impostazioni del sistema: `RIKY_INCREASE_CONTRAST=1` e `RIKY_REDUCE_MOTION=1`.
 
 - **Preset** con F7 e F8 o con il Program Change del controller: il nome viene detto con una frase che descrive il suono, e "modificato" se un controllo è stato cambiato.
 
-La prova `--a11y` dell'app autonoma scrive l'albero di accessibilità come lo vede un lettore di schermo (pagina pianoforte e pagina modifica, 73 elementi nella seconda, tutti con un nome).
+La prova `--a11y` dell'app autonoma scrive l'albero di accessibilità come lo vede un lettore di schermo (pagina pianoforte e pagina modifica, 73 elementi nella seconda, tutti con un nome e nessuno sotto i 20 per 20 punti).
 
 ## Sequencer: demo, registrazione, export
 

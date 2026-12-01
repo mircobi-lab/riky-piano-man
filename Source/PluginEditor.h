@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "SystemAccessibility.h"
 #include "MBStudioLookAndFeel.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -68,12 +69,13 @@ public:
 
 // Pannello frontale di Riky Piano Man: telaio, sezioni e tastiera di MBStudio91 Campione,
 // marchio RIKY PIANO MAN e i controlli che il file SFZ dichiara.
-class RikyPanel : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
+class RikyPanel : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer, private juce::FocusChangeListener
 {
 public:
     explicit RikyPanel (RikyProcessor&);
     ~RikyPanel() override;
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;   // anello di fuoco: bordo LED blu da 2 px attorno al controllo
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
 
@@ -86,6 +88,9 @@ public:
     void focusStart();                                               // il fuoco va sul display dello stato
     static void paintRikyLogo (juce::Graphics&, juce::Rectangle<float> area);   // marchio RIKY PIANO MAN
     void setPage (int newPage, bool announce);                       // 0 pianoforte, 1 modifica del suono
+    void runMenuCommand (const juce::String& words) { runCommand (words); }   // barra dei menu del Mac: stessi comandi del campo Comando
+    void learnFromMenu (bool forget) { learnFocused (forget); }
+    int currentPage() const noexcept { return page; }
 
 private:
     enum class Kind { knob, combo, toggle, fader, hslider };
@@ -124,6 +129,13 @@ private:
     juce::TextButton presetPrev { "<" }, presetNext { ">" }, presetSave { "SAVE" };
     int shownPreset = -1, shownPresetCount = -1, saidPreset = -2;
     bool saidFallback = false;
+    // linee guida Apple: anello di fuoco quando ci si muove con la tastiera, impostazioni del sistema rispettate
+    bool keyboardNav = false;
+    riky::SystemAccessibility sysA11y;
+    int sysTicks = 0;
+    std::unique_ptr<juce::MouseListener> mouseWatch;
+    void globalFocusChanged (juce::Component*) override { if (keyboardNav) repaint(); }
+    void readSystemSettings();
     bool shownEdited = false;
     void refreshPresetBox();
     void choosePreset (int index, bool announce);

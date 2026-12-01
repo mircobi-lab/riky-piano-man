@@ -143,7 +143,11 @@ Ctrl L: libreria degli strumenti.
 Ctrl M: assegna al controller MIDI il controllo che ha il fuoco. Poi muovi la manopola o premi il tasto del controller.
 Ctrl virgola: finestra Audio e MIDI.
 Ctrl Maiuscole M: toglie l'assegnazione del controllo che ha il fuoco.
+Sul Mac Comando M riduce la finestra a icona, come in tutte le app: li' l'assegnazione e' Comando K, e Comando Maiuscole K la toglie.
 Dentro un programma musicale alcuni tasti, come la barra spaziatrice, possono essere presi dal programma: usa F5 e F6.
+Sul Mac c'e' anche la barra dei menu in alto, in italiano: File, Modifica, Vista, Brano, Finestra, Aiuto. VoiceOver la raggiunge con Controllo Opzione M. Ogni voce dice la sua scorciatoia.
+Se in Windows e' attivo il Contrasto elevato, o sul Mac Aumenta contrasto, le scritte e i bordi diventano piu' chiari da soli.
+Se in Windows sono spente le animazioni, o sul Mac e' attivo Riduci movimento, il display non fa scorrere i nomi e il LED di PANIC non lampeggia.
 
 
 I PRESET DEL SUONO

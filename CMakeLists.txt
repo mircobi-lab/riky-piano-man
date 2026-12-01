@@ -139,10 +139,14 @@ mbstudio_ui_add(RikyPianoMan)
 
 set(RIKY_ENGINE_SOURCES Source/Params.cpp Source/PianoEngine.cpp Source/PostChain.cpp Source/EditChain.cpp Source/Sequencer.cpp Source/Exporter.cpp Source/Cues.cpp
     Source/Voicing.cpp Source/LayerSounds.cpp Source/Presets.cpp Source/JobBuilder.cpp)
+if(APPLE)
+    target_sources(RikyPianoMan PRIVATE Source/SystemAccessibility.mm)
+endif()
 target_sources(RikyPianoMan PRIVATE
     ${RIKY_ENGINE_SOURCES}
     Source/SampleLibrary.cpp
     Source/ScreenReader.cpp
+    Source/SystemAccessibility.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
