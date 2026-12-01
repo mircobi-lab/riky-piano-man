@@ -124,7 +124,11 @@ jobs:
           ditto -c -k --keepParent "Standalone/$PRODUCT.app" "RikyPianoMan-App-mac.zip"
       - name: Controllo con pluginval
         run: |
-          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          # il download a volte restituisce una pagina di errore: si riprova finche' lo zip e' valido
+          for i in 1 2 3 4 5; do
+            curl -fsSL --retry 3 -o pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip && unzip -tq pv.zip && break
+            echo "pluginval: tentativo $i non riuscito"; sleep 15
+          done
           unzip -q pv.zip
           ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --skip-gui-tests "dist/VST3/$PRODUCT.vst3"
       - uses: actions/upload-artifact@v4
