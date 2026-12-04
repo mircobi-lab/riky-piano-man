@@ -4,6 +4,7 @@
 #include "MBStudioAccess.h"
 #include <BinaryData.h>
 
+#include "MBStudioLookAndFeel.h"
 namespace ui = mbstudio::ui;
 namespace C = mbstudio::ui::colours;
 using namespace riky;
@@ -494,7 +495,7 @@ RikyPanel::Ctl& RikyPanel::add (Kind kind, const char* pid, const juce::String& 
     auto show = [this, cp, param]
     {
         touched = cp->label;
-        touchedValue = param != nullptr ? param->getCurrentValueAsText().toUpperCase() : juce::String();
+        touchedValue = param != nullptr ? mbstudio::ui::upper (param->getCurrentValueAsText()) : juce::String();
         touchedMs = juce::Time::getMillisecondCounter();
         repaint (displayArea);
         repaint (cp->cell.expanded (6, 4));
@@ -1052,7 +1053,7 @@ void RikyPanel::runCommand (const juce::String& typed)
     {
         const char* pid = w == "feltro" ? id::felt : w == "attacco" ? id::attack : w == "nastro" ? id::tape : id::noise;
         if (arg.containsOnly ("0123456789") && arg.isNotEmpty()) setParam (pid, juce::jlimit (0.f, 1.f, arg.getFloatValue() / 100.f));
-        reply = w.substring (0, 1).toUpperCase() + w.substring (1) + " " + juce::String (juce::roundToInt (proc.state.getRawParameterValue (pid)->load() * 100.f)) + " per cento";
+        reply = mbstudio::ui::upper (w.substring (0, 1)) + w.substring (1) + " " + juce::String (juce::roundToInt (proc.state.getRawParameterValue (pid)->load() * 100.f)) + " per cento";
     }
     else if (is ({ "strato", "layer", "arpeggio", "arp", "compressore", "comp" }))
     {
@@ -1142,7 +1143,7 @@ void RikyPanel::runCommand (const juce::String& typed)
 
     commandReply = reply;
     commandReplyMs = juce::Time::getMillisecondCounter();
-    seqMessage = reply.toUpperCase();
+    seqMessage = mbstudio::ui::upper (reply);
     songView.setText (songText());
     say (reply);
 }
@@ -1269,7 +1270,7 @@ void RikyPanel::loadMidi()
         {
             if (! safeThis->proc.sequencer.loadMidiFile (f))
             {
-                safeThis->seqMessage = "NOT A READABLE MIDI FILE: " + f.getFileName().toUpperCase();
+                safeThis->seqMessage = "NOT A READABLE MIDI FILE: " + mbstudio::ui::upper (f.getFileName());
                 safeThis->say ("File MIDI non leggibile: " + f.getFileName());
             }
             else safeThis->seqMessage = {};
@@ -1294,7 +1295,7 @@ void RikyPanel::saveMidi()
         if (f == juce::File()) return;
         if (! f.hasFileExtension ("mid;midi")) f = f.withFileExtension ("mid");
         const bool ok = safeThis->proc.sequencer.saveMidiFile (f);
-        safeThis->seqMessage = ok ? "SAVED " + f.getFileName().toUpperCase() : "CANNOT SAVE " + f.getFileName().toUpperCase();
+        safeThis->seqMessage = ok ? "SAVED " + mbstudio::ui::upper (f.getFileName()) : "CANNOT SAVE " + mbstudio::ui::upper (f.getFileName());
         safeThis->say (ok ? "Salvato " + f.getFileName() + "." : "Salvataggio non riuscito.");
         safeThis->repaint();
     });
@@ -1375,7 +1376,7 @@ void RikyPanel::instrumentChanged()
         if (c->slot >= 0)
         {
             const bool on = info != nullptr && c->slot < (int) info->controls.size();
-            c->label = on ? info->controls[(size_t) c->slot].label.toUpperCase() : juce::String ("-");
+            c->label = on ? mbstudio::ui::upper (info->controls[(size_t) c->slot].label) : juce::String ("-");
             c->slider.setEnabled (on);
             c->slider.setAlpha (on ? 1.f : .3f);
             c->slider.setTooltip (on ? info->controls[(size_t) c->slot].label + " (CC " + juce::String (info->controls[(size_t) c->slot].cc) + ")" : juce::String());
@@ -1423,7 +1424,7 @@ void RikyPanel::layoutSwitches()
         const int key = keys[i];
         auto it = info->switchLabels.find (key);
         const juce::String name = it != info->switchLabels.end() ? it->second : juce::String (noteName (key)) + juce::String (key / 12 - 1);
-        auto* b = switchBtns.add (new juce::TextButton (isMore ? "MORE (" + juce::String (keys.size() - (maxButtons - 1)) + ")" : name.toUpperCase()));
+        auto* b = switchBtns.add (new juce::TextButton (isMore ? "MORE (" + juce::String (keys.size() - (maxButtons - 1)) + ")" : mbstudio::ui::upper (name)));
         b->getProperties().set ("led", ! isMore);
         b->getProperties().set ("ledColour", "ffffb020");
         b->setTitle (isMore ? "Altre articolazioni, " + juce::String (keys.size() - (maxButtons - 1)) : "Articolazione " + name);
@@ -1468,7 +1469,7 @@ void RikyPanel::showLibraryMenu()
     m.addSectionHeader ("RECENT");
     const auto rec = SampleLibrary::recent();
     if (rec.isEmpty()) m.addItem (-1, "(NONE)", false);
-    for (auto& f : rec) addFile (m, f, f.getFileNameWithoutExtension().toUpperCase() + "   -   " + f.getParentDirectory().getFileName());
+    for (auto& f : rec) addFile (m, f, mbstudio::ui::upper (f.getFileNameWithoutExtension()) + "   -   " + f.getParentDirectory().getFileName());
     m.addSectionHeader ("LIBRARY  (MUSIC / RIKY PIANO MAN)");
     const auto lib = SampleLibrary::findAllSfz (SampleLibrary::baseFolder());
     if (lib.isEmpty()) m.addItem (-1, "(EMPTY: PUT SFZ INSTRUMENTS IN THIS FOLDER)", false);
@@ -1477,7 +1478,7 @@ void RikyPanel::showLibraryMenu()
     for (auto& f : lib)
     {
         const auto rel = f.getRelativePathFrom (SampleLibrary::baseFolder());
-        addFile (m, f, rel.replaceCharacter ('\\', '/').upToLastOccurrenceOf (".", false, false).toUpperCase());
+        addFile (m, f, mbstudio::ui::upper (rel.replaceCharacter ('\\', '/').upToLastOccurrenceOf (".", false, false)));
     }
     m.addSeparator();
     m.addItem (10001, "OPEN ANOTHER SFZ FILE...");
@@ -1631,7 +1632,7 @@ void RikyPanel::paintDisplay (juce::Graphics& g)
     juce::String title;
     if (busy) title = ls == LibState::downloading ? "DOWNLOADING  " + juce::String (juce::roundToInt (proc.library.progress() * 100.f)) + "%"
                     : ls == LibState::verifying ? juce::String ("CHECKING FILE...") : juce::String ("INSTALLING...");
-    else if (st == Status::ready) title = info != nullptr ? info->name.toUpperCase() : juce::String ("READY");
+    else if (st == Status::ready) title = info != nullptr ? mbstudio::ui::upper (info->name) : juce::String ("READY");
     else if (st == Status::loading) title = "LOADING PIANO...";
     else if (st == Status::error) title = "PIANO NOT LOADED";
     else title = "PIANO NOT INSTALLED";
@@ -1668,9 +1669,9 @@ void RikyPanel::paintDisplay (juce::Graphics& g)
         line (row3, { { "FROM", src.from }, { "MB", juce::String (proc.library.bytesDone() / 1048576) + " / " + juce::String (src.bytes / 1048576) } });
     }
     else if (ls == LibState::failed && st != Status::ready)
-        line (row2, { { "ERROR", proc.library.errorText().toUpperCase() } });
+        line (row2, { { "ERROR", mbstudio::ui::upper (proc.library.errorText()) } });
     else if (st == Status::error)
-        line (row2, { { "ERROR", proc.engine.errorText() }, { "FILE", proc.engine.currentFile().getFileName().toUpperCase() } });
+        line (row2, { { "ERROR", proc.engine.errorText() }, { "FILE", mbstudio::ui::upper (proc.engine.currentFile().getFileName()) } });
     else if (st == Status::empty)
         line (row2, { { "", "CLICK INSTALL  -  MAESTRO 256 MB OR YAMAHA C5 1.7 GB, ONE TIME ONLY" } });
     else if (info != nullptr && (proc.getCurrentProgram() > 0 || proc.presetEdited()))
@@ -1682,7 +1683,7 @@ void RikyPanel::paintDisplay (juce::Graphics& g)
     else if (info != nullptr && info->file.getFullPathName().containsIgnoreCase ("Salamander"))
         line (row2, { { "YAMAHA C5", "SALAMANDER GRAND PIANO V3 BY ALEXANDER HOLM" } });
     else if (info != nullptr)
-        line (row2, { { "SFZ", info->file.getFileName().toUpperCase() }, { "IN", info->file.getParentDirectory().getFileName().toUpperCase() } });
+        line (row2, { { "SFZ", mbstudio::ui::upper (info->file.getFileName()) }, { "IN", mbstudio::ui::upper (info->file.getParentDirectory().getFileName()) } });
 
     if (! busy)
     {
@@ -1694,13 +1695,13 @@ void RikyPanel::paintDisplay (juce::Graphics& g)
             const int last = proc.engine.lastNote();
             juce::String lastText = last >= 0 ? juce::String (noteName (last)) + juce::String (last / 12 - 1) : juce::String ("--");
             if (info != nullptr && last >= 0)
-                if (auto k = info->keyLabels.find (last); k != info->keyLabels.end()) lastText << " " << k->second.toUpperCase();
+                if (auto k = info->keyLabels.find (last); k != info->keyLabels.end()) lastText << " " << mbstudio::ui::upper (k->second);
             const int sw = proc.engine.currentSwitch();
             juce::String swText;
             if (info != nullptr && sw >= 0)
             {
                 auto k = info->switchLabels.find (sw);
-                swText = k != info->switchLabels.end() ? k->second.toUpperCase() : juce::String (noteName (sw)) + juce::String (sw / 12 - 1);
+                swText = k != info->switchLabels.end() ? mbstudio::ui::upper (k->second) : juce::String (noteName (sw)) + juce::String (sw / 12 - 1);
             }
             if (swText.isNotEmpty())
                 line (row3, { { "REGIONS", juce::String (proc.engine.numRegions()) },
@@ -1780,7 +1781,7 @@ void RikyPanel::paintSequencer (juce::Graphics& g)
     juce::Colour bar = C::ledGreen;
     if (proc.exporter.busy())
     {
-        left = "EXPORTING  " + proc.sequencer.name().toUpperCase();
+        left = "EXPORTING  " + mbstudio::ui::upper (proc.sequencer.name());
         right = juce::String (juce::roundToInt (proc.exporter.progress() * 100.f)) + "%";
         fraction = proc.exporter.progress();
         bar = C::ledAmber;
@@ -1800,7 +1801,7 @@ void RikyPanel::paintSequencer (juce::Graphics& g)
         left = "NO SONG  -  PRESS DEMO, LOAD A MIDI FILE OR REC";
     else
     {
-        left = proc.sequencer.name().toUpperCase() + "   " + juce::String (proc.sequencer.numNotes()) + " NOTES";
+        left = mbstudio::ui::upper (proc.sequencer.name()) + "   " + juce::String (proc.sequencer.numNotes()) + " NOTES";
         right = mmss (posS) + " / " + mmss (len);
         fraction = len > 0 ? (float) (posS / len) : 0.f;
     }
