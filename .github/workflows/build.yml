@@ -95,6 +95,8 @@ jobs:
   mac:
     name: macOS (Intel + Apple Silicon)
     runs-on: macos-latest
+    env:
+      FIRMA: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && secrets.MACOS_CERT_P12 != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Compila per Intel (x86_64)
@@ -105,7 +107,13 @@ jobs:
         run: |
           cmake -S . -B build-arm -G Xcode -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
           cmake --build build-arm --config Release --target RikyPianoMan_VST3 RikyPianoMan_AU RikyPianoMan_Standalone -- -quiet
-      - name: Unisci in binari universali, firma ad hoc e comprimi
+      - name: Unisci in binari universali, firma e comprimi
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           set -e
           X="build-x64/RikyPianoMan_artefacts/Release"
@@ -116,9 +124,12 @@ jobs:
             ditto "$A/$b" "dist/$b"
             lipo -create "$X/$b/Contents/MacOS/$PRODUCT" "$A/$b/Contents/MacOS/$PRODUCT" -output "dist/$b/Contents/MacOS/$PRODUCT"
             lipo -info "dist/$b/Contents/MacOS/$PRODUCT"
-            codesign --force --deep -s - "dist/$b"
+            [ "$FIRMA" = true ] || codesign --force --deep -s - "dist/$b"
           done
           cd dist
+          if [ "$FIRMA" = true ]; then
+            bash "$GITHUB_WORKSPACE/.github/firma-mac.sh" "RikyPianoMan" "fun.mbstudio91.rikypianoman" "0.1.${{ github.run_number }}" "VST3/$PRODUCT.vst3" "AU/$PRODUCT.component" "Standalone/$PRODUCT.app"
+          fi
           ditto -c -k --keepParent "VST3/$PRODUCT.vst3"      "RikyPianoMan-VST3-mac.zip"
           ditto -c -k --keepParent "AU/$PRODUCT.component"   "RikyPianoMan-AU-mac.zip"
           ditto -c -k --keepParent "Standalone/$PRODUCT.app" "RikyPianoMan-App-mac.zip"
@@ -134,7 +145,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mac
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.pkg
 
   windows:
     name: Windows x64
@@ -215,6 +228,7 @@ jobs:
             - RikyPianoMan-VST3-win.zip e RikyPianoMan-App-win.zip: gli stessi file senza installer.
 
             **Mac** (Intel e Apple Silicon, macOS 11 o successivo)
+            - RikyPianoMan-mac.pkg: installer firmato e notarizzato da Apple, doppio clic e installa tutto (se manca, la versione non è firmata: usa gli zip qui sotto)
             - RikyPianoMan-VST3-mac.zip, RikyPianoMan-AU-mac.zip, RikyPianoMan-App-mac.zip. Non firmati da Apple: dopo averli copiati, nel Terminale
               `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Riky Piano Man.vst3" ~/Library/Audio/Plug-Ins/Components/"Riky Piano Man.component" /Applications/"Riky Piano Man.app"`
 
@@ -234,6 +248,7 @@ jobs:
           files: |
             dist/*.exe
             dist/*.zip
+            dist/*.pkg
             dist/*.mp3
             docs/GUIDA-RIKY.txt
             docs/PRESET-CHARACTER-PIANOS.md
